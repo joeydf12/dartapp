@@ -179,7 +179,12 @@ export function botMove(g, view) {
   if (!level) return null
   const raw = view.raw, p = view.current
   switch (g.kind) {
-    case 'x01': return botX01Turn(raw.remaining[p], level, { out: raw.out, in: raw.in, isIn: raw.isIn[p] })
+    case 'x01': {
+      // Punten en darts van de bot in deze leg: daarmee stuurt hij bij naar zijn niveau.
+      const own = view.turns.filter(t => t.player === p && t.legNumber === raw.currentLeg.number)
+      const hist = { points: own.reduce((x, t) => x + t.score, 0), darts: own.reduce((x, t) => x + t.dartsThrown, 0) }
+      return botX01Turn(raw.remaining[p], level, { out: raw.out, in: raw.in, isIn: raw.isIn[p] }, Math.random, hist)
+    }
     case 'cricket': return truncateAtWin(g, botCricketTurn(raw.state, 'opp', level, Math.random, raw.numbers))
     case 'around_clock': case 'doubles': return truncateAtWin(g, botTargetsTurn(raw.targets, raw.progress[p], raw.need, level))
     case 'singles': case 'shanghai': return botRoundsTurn(raw.target, level)

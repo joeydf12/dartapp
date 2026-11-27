@@ -1,7 +1,7 @@
 // Invoer voor X01-achtige beurten (X01 en de uitgooi-trainingen).
 // rules = turnRules(rest, { out, in, isIn }) uit darts/x01rules.js.
 import React, { useEffect, useRef, useState } from 'react'
-import { dartPoints, doubleTarget } from '../../lib/darts/rules.js'
+import { dartPoints, doubleTarget, isOnDouble } from '../../lib/darts/rules.js'
 import { BOGEY_CHECKOUTS } from '../../lib/darts/rules.js'
 import { checkoutRoute } from '../../lib/darts/checkouts.js'
 import { Card } from '../../components/ui.jsx'
@@ -57,6 +57,23 @@ export function useKeys(handler, active = true) {
   }, [active])
 }
 
+// ── Welke dubbel (totaalinvoer) ─────────────────────────────────────────────
+// Standaard: de dubbel waar je op stond, of de laatste dubbel van de uitgooiroute.
+const dval = d => (d === 25 ? 50 : d * 2)
+export function defaultDouble(remaining, input) {
+  if (isOnDouble(remaining)) return doubleTarget(remaining)
+  const route = checkoutRoute(remaining, input.score === remaining ? (input.dartsAtFinish ?? 3) : 3)
+  const end = route?.[route.length - 1]
+  return end && end.m === 2 ? end.n : null
+}
+// Keuzes: eerst de standaard en zijn "halveringen" (D16 → D8 → D4), dan de rest.
+function doubleOptions(remaining, def) {
+  const pref = []
+  for (let x = def; x; x = x !== 25 && x % 2 === 0 ? x / 2 : null) pref.push(x)
+  const all = [...Array.from({ length: 20 }, (_, i) => 20 - i), 25].filter(d => dval(d) <= remaining)
+  return [...new Set([...pref, ...all])]
+}
+
 // ── Totaalinvoer ────────────────────────────────────────────────────────────
 // Snelscores, Uit/Bust in één tik, rest invoeren, spraak.
 export function TotalPad({ remaining, rules, onSubmit, disabled, simple }) {
@@ -77,8 +94,9 @@ export function TotalPad({ remaining, rules, onSubmit, disabled, simple }) {
   const askDoubles = input => {
     const range = rules.doubleRange(input)
     if (range.max === 0) return commit({ ...input, dartsAtDouble: 0 })
-    if (range.min === range.max) return commit({ ...input, dartsAtDouble: range.min })
-    setAsk({ kind: 'double', input, range })
+    const def = defaultDouble(remaining, input)
+    if (range.min === range.max) return commit({ ...input, dartsAtDouble: range.min, ...(def ? { doubleTarget: def } : {}) })
+    setAsk({ kind: 'double', input, range, dbl: def })
   }
   const send = (n = score) => {
     if (n == null) return
@@ -131,10 +149,15 @@ export function TotalPad({ remaining, rules, onSubmit, disabled, simple }) {
   if (ask?.kind === 'double') {
     const opts = []; for (let n = ask.range.min; n <= ask.range.max; n++) opts.push(n)
     const out = ask.input.score === remaining
+    const choices = doubleOptions(remaining, ask.dbl)
     return (
-      <Card title={out ? `🎯 Uit met ${ask.input.score}` : 'Darts op de dubbel'} className="ask">
+      <Card title={out ? `🎯 Uit met ${ask.input.score}` : ask.input.score > remaining || remaining - ask.input.score === 1 ? 'Bust · darts op de dubbel' : 'Darts op de dubbel'} className="ask">
+        <div className="ask-q">{out ? 'Uit op' : 'Op welke dubbel'}?</div>
+        <div className="dblpick" role="group" aria-label="Welke dubbel">
+          {choices.map(d => <button key={d} type="button" className={`chip ${ask.dbl === d ? 'on' : ''}`} aria-pressed={ask.dbl === d} onClick={() => setAsk({ ...ask, dbl: d })}>{dLabel(d)}</button>)}
+        </div>
         <div className="ask-q">Hoeveel darts gooide je <b>op een dubbel</b>?</div>
-        <div className="grid4">{opts.map(n => <button key={n} data-ask={n} className="key" onClick={() => { const i = ask.input; setAsk(null); commit({ ...i, dartsAtDouble: n }) }}>{n}</button>)}</div>
+        <div className="grid4">{opts.map(n => <button key={n} data-ask={n} className="key" onClick={() => { const i = ask.input; setAsk(null); commit({ ...i, dartsAtDouble: n, ...(n > 0 && ask.dbl ? { doubleTarget: ask.dbl } : {}) }) }}>{n}</button>)}</div>
         <div className="muted small">Een dart telt als "op de dubbel" als je rest op dat moment met één dart uit kon (2–40 even, of 50). {out ? 'De laatste dart (raak) telt ook mee.' : 'Ook een dart die je net mist.'}</div>
         <button className="btn ghost block" onClick={() => setAsk(null)}>Terug</button>
       </Card>
@@ -146,25 +169,36 @@ export function TotalPad({ remaining, rules, onSubmit, disabled, simple }) {
     : check?.warnings?.[0] ? <span className="warn">{check.warnings[0]}</span>
     : check?.needsFinishInfo ? <span className="good">Uitgooien!</span>
     : check ? <span className="muted">{typing === 'rest' ? `gegooid ${score}` : `rest ${remaining - score}`}</span>
-    : <span className="muted">{rules.isIn === false ? 'Nog niet in: typ de punten die telden' : typing === 'rest' ? 'Typ wat er over is' : 'Typ je score of tik een snelscore'}</span>
+    : <span className="muted">{rules.isIn === false ? 'Nog niet in: typ de punten die telden' : typing === 'rest' ? 'Typ wat er over is' : remaining <= 50 ? 'Typ je score, of tik Bust / Uit' : 'Typ je score of tik een snelscore'}</span>
 
+  // Vanaf 50 staan Bust en Uit bovenaan, groot: dan heb je ze het vaakst nodig.
+  const finishBar = !simple && remaining <= 50 && (bust != null || canOut)
+  const lowerBar = !simple && !finishBar && remaining <= 170
+  // Bij de uitgooi alleen de snelscores die kunnen (één rij), zodat alles op het scherm past.
+  const quickShown = finishBar ? quick.filter(q => q <= remaining && (outMode === 'straight' || remaining - q !== 1)).slice(0, 5) : quick
   return (
-    <div className="pad-wrap">
+    <div className={`pad-wrap ${finishBar ? 'finishing' : ''}`}>
+      {finishBar && (
+        <div className="finishbar">
+          <button className="key bust" aria-label="Bust" onClick={() => send(bust)} disabled={bust == null}>Bust<small>op {remaining}</small></button>
+          <button className="key out" aria-label={`Uit (${remaining})`} onClick={() => send(remaining)} disabled={!canOut}>Uit<small>{remaining}</small></button>
+        </div>
+      )}
       <div className="display-row">
         {!simple && <button type="button" className={`typing ${typing}`} onClick={toggleTyping} title="Wissel: gegooide score of rest invoeren (toets R)">{typing === 'rest' ? 'rest' : 'gegooid'}</button>}
         <div className="display" aria-live="polite">{val === '' ? <span className="muted">{typing === 'rest' ? 'rest' : 'score'}</span> : val}</div>
         <VoiceButton onResult={onVoice} disabled={disabled} />
       </div>
-      <div className="status small center">{status}</div>
-      <div className="quick">{quick.map(q => <button key={q} className="key" onClick={() => send(q)} disabled={q > remaining || (outMode !== 'straight' && remaining - q === 1)}>{q}</button>)}</div>
+      <div className={`status small center ${!msg && !check ? 'idle' : ''}`}>{status}</div>
+      {quickShown.length > 0 && <div className="quick">{quickShown.map(q => <button key={q} className="key" onClick={() => send(q)} disabled={q > remaining || (outMode !== 'straight' && remaining - q === 1)}>{q}</button>)}</div>}
       <div className="pad">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(d => <button key={d} className="key" onClick={() => press(d)}>{d}</button>)}
         <button className="key small" onClick={() => { setVal(v => v.slice(0, -1)); setMsg('') }} aria-label="Wissen">⌫</button>
         <button className="key" onClick={() => press('0')}>0</button>
         <button className="key send" onClick={() => send()} disabled={score == null}>OK</button>
       </div>
-      {!simple && (
-        <div className="grid2">
+      {lowerBar && (
+        <div className="grid2 lowerbar">
           <button className="key small bust" onClick={() => send(bust)} disabled={bust == null}>Bust</button>
           <button className="key small out" onClick={() => send(remaining)} disabled={!canOut}>Uit ({remaining})</button>
         </div>
@@ -204,6 +238,8 @@ export function DartPad({ remaining, rules, onSubmit, disabled }) {
   const { rem, isIn } = restAfter(remaining, darts, rules)
   const dartsLeft = 3 - darts.length
   const info = finishInfo(rem, rules.out, dartsLeft, isIn)
+  // Op één dubbel: alleen een kleine snelknop (de spelerkaart toont al "op D20").
+  const singleDouble = info?.kind === 'double' && info.route?.length === 1
   const dt = rules.out === 'double' && isIn ? doubleTarget(rem) : null
   const numbers = Array.from({ length: 20 }, (_, i) => i + 1)
 
@@ -219,7 +255,7 @@ export function DartPad({ remaining, rules, onSubmit, disabled }) {
 
   return (
     <div className="pad-wrap">
-      <div className="row" style={{ minHeight: 56 }}>
+      <div className="row dartchips">
         {[0, 1, 2].map(i => (
           <div key={i} className={`dartchip ${darts[i] ? 'set' : ''} ${i === darts.length ? 'next' : ''}`}>
             <b>{darts[i] ? dartLabelShort(darts[i]) : '–'}</b>
@@ -227,9 +263,12 @@ export function DartPad({ remaining, rules, onSubmit, disabled }) {
           </div>
         ))}
       </div>
-      <div className="status small center">{msg ? <span className="warn">{msg}</span> : <span className="muted">rest <b className="restnum">{rem}</b>{darts.length ? ` · nog ${dartsLeft} dart${dartsLeft > 1 ? 's' : ''}` : ''}</span>}</div>
-      {info && <FinishInfo info={info} onDart={add} />}
-      <InputStyleToggle style={style} setStyle={setStyle} />
+      <div className="dart-status">
+        <div className="status small">{msg ? <span className="warn">{msg}</span> : <span className="muted">rest <b className="restnum">{rem}</b>{darts.length ? ` · nog ${dartsLeft} dart${dartsLeft > 1 ? 's' : ''}` : ''}</span>}</div>
+        {singleDouble && <button type="button" className="routedart" onClick={() => add(info.route[0])} aria-label={`Gooi ${dartLabelShort(info.route[0])}`}>{dartLabelShort(info.route[0])}</button>}
+        <InputStyleToggle style={style} setStyle={setStyle} />
+      </div>
+      {info && !singleDouble && <FinishInfo info={info} onDart={add} />}
       {style === 'board' ? (
         <>
           <div className="board-wrap"><Dartboard onHit={add} highlight={info?.route?.[0]} disabled={disabled} /></div>

@@ -18,15 +18,38 @@ export const botName = level => `Bot niveau ${level}`
 // Oud niveau (1..10) → nieuwe schaal (1..20), zelfde sterkte.
 export const legacyLevel = l => 1 + ((Math.min(10, Math.max(1, l)) - 1) * 19) / 9
 
-// Verwacht 3-dart gemiddelde per niveau (gesimuleerd, 501 dubbel uit).
-export const LEVEL_AVG = [31, 36, 40, 45, 46, 50, 54, 56, 60, 65, 69, 71, 78, 81, 87, 89, 94, 97, 104, 107]
+// 3-dart gemiddelde per niveau (501 dubbel uit). De bot stuurt per leg bij naar
+// dit gemiddelde (zie steerLevel); gesimuleerd ligt 80% van de legs binnen ±6.
+export const LEVEL_AVG = [30, 33, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 79, 83, 87, 91, 94, 97, 100]
 export const levelForAverage = avg => {
   let best = 1
   for (let l = 1; l <= MAX_LEVEL; l++) if (Math.abs(LEVEL_AVG[l - 1] - avg) < Math.abs(LEVEL_AVG[best - 1] - avg)) best = l
   return best
 }
 
-const skill = level => (Math.min(MAX_LEVEL, Math.max(1, level)) - 1) / (MAX_LEVEL - 1)
+// Vaardigheid: 0 bij niveau 1, 1 bij niveau 20. Bijsturen mag er iets buiten gaan.
+const skill = level => (Math.min(MAX_LEVEL + 5, Math.max(-6, level)) - 1) / (MAX_LEVEL - 1)
+const clampP = p => Math.min(0.97, Math.max(0.02, p))
+
+// Verwacht gemiddelde bij een (gebroken) niveau.
+export function avgForLevel(level) {
+  const l = Math.min(MAX_LEVEL, Math.max(1, level))
+  const i = Math.floor(l) - 1
+  return i >= MAX_LEVEL - 1 ? LEVEL_AVG[MAX_LEVEL - 1] : LEVEL_AVG[i] + (l - i - 1) * (LEVEL_AVG[i + 1] - LEVEL_AVG[i])
+}
+
+// Bijsturen: de bot houdt bij of hij voor of achter ligt op het schema van zijn
+// niveau (punten die hij bij dit aantal darts "zou moeten" hebben). Ligt hij
+// voor, dan gooit hij de volgende beurt wat zwakker; ligt hij achter (bijv. lang
+// op de dubbel), dan wat sterker. Zo eindigt een leg dicht bij het ingestelde
+// gemiddelde, zonder dat elke beurt hetzelfde is.
+// hist = { points, darts } van de bot in de huidige leg.
+export const STEER = { pointsPerLevel: 4, aim: 1.08 }
+export function steerLevel(level, hist) {
+  if (!hist || !hist.darts) return level
+  const ahead = hist.points - ((avgForLevel(level) * STEER.aim) / 3) * hist.darts
+  return level - ahead / STEER.pointsPerLevel
+}
 
 function neighbours(n) {
   const i = BOARD.indexOf(n)
@@ -37,15 +60,18 @@ function neighbours(n) {
 export function throwDart(aim, level, rnd = Math.random) {
   const s = skill(level)
   const r = rnd()
+  // Lagere niveaus gooien vaker een "wilde" dart: ergens op het bord of ernaast.
+  const wild = 0.32 * Math.max(0, 1 - Math.max(0, s)) ** 2
+  if (aim.n !== 25 && rnd() < wild) return rnd() < 0.2 ? { ...MISS } : { m: 1, n: BOARD[Math.floor(rnd() * 20)] }
   if (aim.n === 25) {
-    const p = aim.m === 2 ? 0.07 + 0.38 * s : 0.30 + 0.45 * s
+    const p = clampP(aim.m === 2 ? 0.07 + 0.38 * s : 0.30 + 0.45 * s)
     if (r < p) return { m: aim.m, n: 25 }
     const q = rnd()
     if (q < 0.45) return { m: 1, n: 25 }
     if (q < 0.55) return { ...MISS }
     return { m: 1, n: BOARD[Math.floor(rnd() * 20)] }
   }
-  const p = aim.m === 3 ? 0.08 + 0.37 * s + 0.15 * s * s : aim.m === 2 ? 0.10 + 0.35 * s + 0.12 * s * s : 0.62 + 0.33 * s
+  const p = clampP(aim.m === 3 ? 0.06 + 0.37 * s + 0.15 * s * s : aim.m === 2 ? 0.15 + 0.30 * s + 0.12 * s * s : 0.62 + 0.33 * s)
   if (r < p) return { m: aim.m, n: aim.n }
   const [a, b] = neighbours(aim.n)
   const q = rnd()
@@ -79,7 +105,9 @@ function aimFor(remaining, dartsLeft, { out = 'double', in: inn = 'straight', is
 }
 
 // Een X01-beurt voor de bot. opts: true/false (dubbel uit, oud) of { out, in, isIn }.
-export function botX01Turn(remaining, level, opts = true, rnd = Math.random) {
+// hist = { points, darts } van de bot in deze wedstrijd (om bij te sturen).
+export function botX01Turn(remaining, baseLevel, opts = true, rnd = Math.random, hist = null) {
+  const level = steerLevel(baseLevel, hist)
   const o = typeof opts === 'object' ? opts : { out: opts ? 'double' : 'straight' }
   const darts = []
   let rem = remaining, isIn = o.isIn ?? true

@@ -23,12 +23,13 @@ export function BottomNav() {
   )
 }
 
-export function Screen({ title, back, right, children, nav = false, wide = false }) {
+export function Screen({ title, back, right, children, nav = false, wide = false, className = '' }) {
   return (
-    <div className={`screen ${nav ? 'has-nav' : ''} ${wide ? 'wide' : ''}`}>
+    <div className={`screen ${nav ? 'has-nav' : ''} ${wide ? 'wide' : ''} ${className}`}>
       <div className="topbar">
         {back && <button className="back" onClick={() => (back === true ? history.back() : go(back))} aria-label="Terug">‹</button>}
         <h1 title={typeof title === 'string' ? title : undefined}>{title}</h1>
+        <div className="topbar-slot" id="topbar-slot" />
         {right}
       </div>
       {children}

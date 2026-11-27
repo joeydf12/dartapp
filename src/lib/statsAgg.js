@@ -77,15 +77,42 @@ export function buildStats(data, filter = {}) {
 }
 
 // ── X01 ─────────────────────────────────────────────────────────────────────
-function x01Stats(games, mine) {
-  const gameById = new Map(games.map(g => [g.id, g]))
-  const dOut = t => gameById.get(t.gameId)?.config?.doubleOut !== false
-  const asEngine = mine.map(t => ({
-    playerId: 'me', matchId: t.gameId, legNumber: t.legNumber, score: t.score, dartsThrown: t.dartsThrown,
+const validDouble = v => (Number.isInteger(v) && ((v >= 1 && v <= 20) || v === 25) ? v : undefined)
+// Een opgeslagen of afgespeelde beurt in de vorm van computePlayerStats.
+export function engineTurn(t, playerId, matchId) {
+  return {
+    playerId, matchId, legNumber: t.legNumber, score: t.score, dartsThrown: t.dartsThrown,
     isBust: t.isBust, isCheckout: t.isCheckout, remainingBefore: t.remainingBefore, mode: t.mode,
     darts: t.mode === 'darts' ? (t.darts || []) : undefined,
-    dartsAtDouble: t.mode === 'darts' ? undefined : (t.input?.dartsAtDouble ?? null),
-  }))
+    dartsAtDouble: t.mode === 'darts' ? undefined : (t.dartsAtDouble ?? t.input?.dartsAtDouble ?? null),
+    doubleTarget: t.mode === 'darts' ? undefined : validDouble(t.input?.doubleTarget),
+  }
+}
+
+// Alle cijfers van één speler in één spel (live tijdens het spel, en in de geschiedenis).
+// turns: beurten van die speler, in volgorde.
+export function gameStats(turns, out = 'double') {
+  const s = computePlayerStats(turns.map(t => engineTurn(t, 'p', 'g'))).get('p')
+  if (!s) return null
+  const legs = [...new Set(turns.map(t => t.legNumber))]
+  const legDarts = legs.map(l => turns.filter(t => t.legNumber === l)).filter(ts => ts.some(t => t.isCheckout)).map(ts => sum(ts, t => t.dartsThrown))
+  const chances = turns.filter(t => t.remainingBefore != null && t.remainingBefore <= 170 && canCheckout(t.remainingBefore, out === 'double')).length
+  const missed = Object.entries(s.doubles).map(([d, o]) => ({ target: Number(d), missed: o.attempted - o.hit, ...o })).filter(x => x.attempted > 0).sort((a, b) => b.missed - a.missed || b.attempted - a.attempted)
+  return {
+    ...s, ppd: s.darts ? s.points / s.darts : null,
+    chances, outPct: pct(s.checkouts, chances), dartPct: pct(s.doublesHit, s.doublesAttempted),
+    bestLeg: legDarts.length ? Math.min(...legDarts) : null, avgLeg: mean(legDarts), legsWon: legDarts.length,
+    doubleList: missed,
+  }
+}
+
+const monthKey = iso => iso.slice(0, 7)
+export const monthLabel = key => new Date(`${key}-01T12:00:00`).toLocaleDateString('nl-NL', { month: 'short', year: 'numeric' })
+
+function x01Stats(games, mine) {
+  const gameById = new Map(games.map(g => [g.id, g]))
+  const dOut = t => { const g = gameById.get(t.gameId); return g ? outModeOf(g) === 'double' : true }
+  const asEngine = mine.map(t => engineTurn(t, 'me', t.gameId))
   const s = computePlayerStats(asEngine).get('me') || null
   if (!s) return { stats: null }
 
@@ -125,13 +152,37 @@ function x01Stats(games, mine) {
     const legsOf = [...legs.values()].filter(l => l.gameId === g.id)
     const f9 = legsOf.flatMap(l => l.turns.slice(0, 3))
     const c = own.filter(chance)
+    const gs = computePlayerStats(own.map(t => engineTurn(t, 'me', g.id))).get('me')
+    const won = legsOf.filter(l => l.won)
     return {
       id: g.id, at: g.startedAt, avg3: avg3(pts, dts), first9: avg3(sum(f9, t => t.score), sum(f9, t => t.dartsThrown)),
-      darts: dts, s180: own.filter(t => !t.isBust && t.score === 180).length, s100: own.filter(t => !t.isBust && t.score >= 100).length,
+      darts: dts, turns: own.length, points: pts, s180: own.filter(t => !t.isBust && t.score === 180).length, s100: own.filter(t => !t.isBust && t.score >= 100).length,
       checkoutPct: pct(own.filter(t => t.isCheckout).length, c.length), highest: Math.max(0, ...own.filter(t => !t.isBust).map(t => t.score)),
+      chances: c.length, checkouts: own.filter(t => t.isCheckout).length, busts: gs.busts, bands: gs.bands,
+      doubleDarts: gs.doublesAttempted, doubleHits: gs.doublesHit, dartPct: pct(gs.doublesHit, gs.doublesAttempted),
+      legsWon: won.length, legDarts: mean(won.map(l => l.darts)),
       label: g.mode === 'bot' ? `bot ${g.botLevel}` : g.mode === 'pvp' ? g.opponentName : 'solo', result: g.result,
     }
   }).filter(Boolean)
+
+  // Voortgang per maand: alles gewogen over de beurten in die maand.
+  const months = new Map()
+  for (const p of perGame) {
+    const k = monthKey(p.at)
+    const m = months.get(k) || { key: k, games: 0, won: 0, lost: 0, points: 0, darts: 0, turns: 0, chances: 0, checkouts: 0, doubleDarts: 0, doubleHits: 0, busts: 0, s100: 0, s180: 0, legDarts: [], f9: [], bands: Object.fromEntries(SCORE_BANDS.map(b => [b, 0])) }
+    m.games++; if (p.result === 'won') m.won++; if (p.result === 'lost') m.lost++
+    m.points += p.points; m.darts += p.darts; m.turns += p.turns; m.chances += p.chances; m.checkouts += p.checkouts
+    m.doubleDarts += p.doubleDarts; m.doubleHits += p.doubleHits; m.busts += p.busts; m.s100 += p.s100; m.s180 += p.s180
+    if (p.legDarts != null) m.legDarts.push(p.legDarts)
+    if (p.first9 != null) m.f9.push(p.first9)
+    for (const b of SCORE_BANDS) m.bands[b] += p.bands[b]
+    months.set(k, m)
+  }
+  const progress = [...months.values()].map(m => ({
+    ...m, label: monthLabel(m.key), avg3: avg3(m.points, m.darts), first9: mean(m.f9), legDarts: mean(m.legDarts),
+    outPct: pct(m.checkouts, m.chances), dartPct: pct(m.doubleHits, m.doubleDarts), winPct: pct(m.won, m.won + m.lost),
+    s100PerGame: m.games ? m.s100 / m.games : null,
+  }))
   const best = (arr, f) => arr.reduce((b, x) => (f(x) != null && (b == null || f(x) > f(b)) ? x : b), null)
   const records = {
     bestAvg: best(perGame, x => x.avg3), bestFirst9: best(perGame, x => x.first9),
@@ -192,7 +243,8 @@ function x01Stats(games, mine) {
     extra: { byDarts, dartsPerCheckout: outs.length ? doubleDarts / outs.length : null, after9: mean(after9), after9n: after9.length, visit, perStart },
     checkout: { doubleDarts, doubleHits, dartPct: pct(doubleHits, doubleDarts), chances: chances.length, turnPct: pct(s.checkouts, chances.length), byRange, top: topCheckouts },
     legs: { won: wonLegs.length, played: legs.size, avgDarts: mean(legDarts), best: records.bestLeg, worst: legDarts.length ? Math.max(...legDarts) : null, dist: legDist },
-    perGame, records, form, exact, buckets, topScores, dartStats, bands: SCORE_BANDS,
+    perGame, records, form, exact, buckets, topScores, dartStats, bands: SCORE_BANDS, progress,
+    doubleList: Object.entries(s.doubles).map(([d, o]) => ({ target: Number(d), ...o, missed: o.attempted - o.hit, pct: pct(o.hit, o.attempted) })).sort((a, b) => b.attempted - a.attempted),
     countExact: n => exact[n] || 0,
   }
 }

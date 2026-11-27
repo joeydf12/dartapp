@@ -60,7 +60,7 @@ export default function Play({ user }) {
     try { persist(replaceInput(game, id, input)); setErr(''); return true }
     catch (e) { setErr(e.message); return false }
   }
-  const rematch = () => { const g = rematchOf(game); setErr(''); setGame(g); saveActive(g); window.scrollTo(0, 0) }
+  const rematch = () => { const g = rematchOf(game); setErr(''); setGame(g); saveActive(g); window.scrollTo(0, 0); document.querySelector('.screen.play')?.scrollTo?.(0, 0) }
   // Handmatig afronden (bijv. Score Training zonder vast aantal rondes).
   const finish = () => { persist({ ...game, finishedAt: new Date().toISOString() }); clearActive(); go('/') }
   const pickStarter = i => { const g = { ...game, config: { ...game.config, starter: i, bullOffDone: true } }; setGame(g); saveActive(g) }
@@ -95,7 +95,7 @@ export default function Play({ user }) {
   const Comp = SCREENS[game.kind]
 
   return (
-    <Screen title={title} back="/" right={<button className="btn ghost icon" onClick={() => setConfirmQuit(q => !q)} aria-label="Spelmenu" aria-expanded={confirmQuit}>⋯</button>}>
+    <Screen title={title} back="/" className={`play kind-${game.kind}`} right={<button className="btn ghost icon" onClick={() => setConfirmQuit(q => !q)} aria-label="Spelmenu" aria-expanded={confirmQuit}>⋯</button>}>
       {confirmQuit && (
         <Card title="Spel">
           <div className="grid2">

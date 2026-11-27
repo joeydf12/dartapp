@@ -9,7 +9,7 @@ import { LineChart, BarChart, HBars, DoubleBoard } from '../components/charts.js
 
 const OUT_OPTS = [{ value: 'all', label: 'Elke uitgooi' }, { value: 'double', label: 'Dubbel uit' }, { value: 'master', label: 'Master uit' }, { value: 'straight', label: 'Straight uit' }]
 const X01_TABS = [
-  { value: 'overview', label: 'Overzicht' }, { value: 'scoring', label: 'Scoren' }, { value: 'finish', label: 'Uitgooien' },
+  { value: 'overview', label: 'Overzicht' }, { value: 'progress', label: 'Voortgang' }, { value: 'scoring', label: 'Scoren' }, { value: 'finish', label: 'Uitgooien' },
   { value: 'darts', label: 'Per dart' }, { value: 'trend', label: 'Verloop' }, { value: 'records', label: 'Records' }, { value: 'top', label: 'Top 25' },
 ]
 const initials = n => (n || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase()
@@ -57,6 +57,7 @@ export default function Stats({ user }) {
         <>
           <Tabs tabs={X01_TABS} value={tab} onChange={setTab} />
           {tab === 'overview' && <X01Overview st={st} />}
+          {tab === 'progress' && <X01Progress st={st} />}
           {tab === 'scoring' && <X01Scoring st={st} />}
           {tab === 'finish' && <X01Finish st={st} />}
           {tab === 'darts' && <X01Darts st={st} />}
@@ -196,8 +197,22 @@ function X01Scoring({ st }) {
       <Card title="Verdeling van je beurtscores">
         <BarChart label="Aantal beurten per scorebereik" bars={st.buckets.map(b => ({ label: String(b.from), value: b.count, sub: `${b.from}–${b.to}` }))} />
       </Card>
-      <Card title="Hoe vaak minstens …">
-        <HBars rows={st.bands.map(b => ({ label: bandLabel(b), value: s.bands[b], text: `${s.bands[b]} · ${fmtPct((s.bands[b] / Math.max(1, s.turns - st.bust)) * 100)}` }))} />
+      <Card title="Hoe vaak minstens …" right={<span className="muted small">{st.perGame.length} spellen · {s.turns} beurten</span>}>
+        <div className="table-scroll">
+          <table>
+            <thead><tr><th>Score</th><th className="n">Totaal</th><th className="n">% beurten</th><th className="n">Per spel</th><th className="n">Beste spel</th></tr></thead>
+            <tbody>{st.bands.map(b => (
+              <tr key={b}>
+                <td><b>{bandLabel(b)}</b></td>
+                <td className="n">{s.bands[b]}</td>
+                <td className="n">{fmtPct((s.bands[b] / Math.max(1, s.turns)) * 100)}</td>
+                <td className="n">{fmt(s.bands[b] / Math.max(1, st.perGame.length), 1)}</td>
+                <td className="n">{Math.max(0, ...st.perGame.map(p => p.bands?.[b] ?? 0))}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+        <div className="muted small" style={{ marginTop: 6 }}>Cumulatief: een 45 telt mee bij 10+, 20+, 30+ en 40+. Busts tellen niet mee.</div>
       </Card>
       <Card title="Je meest gegooide scores">
         <HBars rows={st.topScores.map(x => ({ label: String(x.value), value: x.n, text: `${x.n}×` }))} />
@@ -252,9 +267,19 @@ function X01Finish({ st }) {
             {pick != null && <div className="muted small" style={{ marginTop: 8 }}>{dLabel(pick)}: {d ? `${d.hit} raak van ${d.attempted} darts (${fmtPct((d.hit / d.attempted) * 100)})` : 'nog niet op gegooid'}</div>}
             {s.mostMissedDouble && <div className="tipline">Vaakst gemist: <b>{dLabel(s.mostMissedDouble.target)}</b> ({s.mostMissedDouble.missed}× mis). Oefen deze met Bob's 27 of in een solo-leg.</div>}
           </>
-        ) : <div className="muted small">De dubbelkaart vult zich als je <b>per dart</b> invoert (dan weet de app op welke dubbel je stond).</div>}
+        ) : <div className="muted small">De dubbelkaart vult zich zodra je op een dubbel gooit. Bij invoer per totaal kies je na de beurt op welke dubbel.</div>}
         {s.doubleUnknown > 0 && <div className="muted small" style={{ marginTop: 6 }}>Bij {s.doubleUnknown} oudere beurt(en) is het aantal darts op de dubbel onbekend.</div>}
       </Card>
+      {st.doubleList.length > 0 && (
+        <Card title="Per dubbel">
+          <div className="table-scroll">
+            <table>
+              <thead><tr><th>Dubbel</th><th className="n">Gegooid</th><th className="n">Raak</th><th className="n">Gemist</th><th className="n">%</th></tr></thead>
+              <tbody>{st.doubleList.map(d => <tr key={d.target}><td><b>{dLabel(d.target)}</b></td><td className="n">{d.attempted}</td><td className="n">{d.hit}</td><td className="n">{d.missed}</td><td className="n">{fmtPct(d.pct)}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </Card>
+      )}
       <Card title="Legs">
         <div className="stats-grid">
           <Stat label="gem. darts per leg" value={fmt(st.legs.avgDarts, 1)} />
@@ -313,12 +338,78 @@ function X01Darts({ st }) {
   )
 }
 
+function X01Progress({ st }) {
+  const pr = st.progress
+  const [metric, setMetric] = useState('avg3')
+  const METRICS = [
+    { value: 'avg3', label: 'Gemiddelde', digits: 1 }, { value: 'first9', label: 'First 9', digits: 1 },
+    { value: 'outPct', label: 'Uitgooi-%', digits: 0, unit: '%' }, { value: 'dartPct', label: 'Dubbel-%', digits: 0, unit: '%' },
+    { value: 'legDarts', label: 'Darts/leg', digits: 1 }, { value: 's100PerGame', label: '100+ per spel', digits: 1 },
+  ]
+  const m = METRICS.find(x => x.value === metric)
+  const first = pr[0], last = pr[pr.length - 1]
+  const delta = (k, lowerBetter) => {
+    if (pr.length < 2 || first[k] == null || last[k] == null) return null
+    const d = last[k] - first[k]
+    const good = lowerBetter ? d < 0 : d > 0
+    return <span className={`delta ${good ? 'up' : 'down'}`}>{d > 0 ? '▲' : '▼'} {Math.abs(d).toFixed(1)}</span>
+  }
+  const pg = st.perGame
+  return (
+    <>
+      {pr.length >= 2 && (
+        <Card title={`Sinds ${first.label}`}>
+          <div className="stats-grid">
+            <div className="stat"><b>{fmt(last.avg3)}</b><span>gemiddelde nu {delta('avg3')}</span></div>
+            <div className="stat"><b>{fmtPct(last.dartPct)}</b><span>dubbel-% nu {delta('dartPct')}</span></div>
+            <div className="stat"><b>{fmt(last.legDarts, 1)}</b><span>darts/leg nu {delta('legDarts', true)}</span></div>
+          </div>
+        </Card>
+      )}
+      <Card title="Per maand">
+        <Chips small label="Grafiek" value={metric} onChange={setMetric} options={METRICS.map(x => ({ value: x.value, label: x.label }))} />
+        <div style={{ marginTop: 8 }}>
+          <BarChart label={`${m.label} per maand`} unit={m.unit || ''} bars={pr.map(p => ({ label: p.label, value: p[metric] == null ? 0 : Number(p[metric].toFixed(m.digits)), sub: `${p.label} · ${p.games} spellen` }))} />
+        </div>
+        <div className="table-scroll" style={{ marginTop: 12 }}>
+          <table>
+            <thead><tr><th>Maand</th><th className="n">Spellen</th><th className="n">Gem.</th><th className="n">F9</th><th className="n">Uit-%</th><th className="n">Dubbel-%</th><th className="n">Darts/leg</th><th className="n">100+</th><th className="n">180</th><th className="n">Busts</th><th className="n">Winst</th></tr></thead>
+            <tbody>{[...pr].reverse().map(p => (
+              <tr key={p.key}>
+                <td>{p.label}</td><td className="n">{p.games}</td><td className="n"><b>{fmt(p.avg3)}</b></td><td className="n">{fmt(p.first9)}</td>
+                <td className="n">{fmtPct(p.outPct)}</td><td className="n">{fmtPct(p.dartPct)}</td><td className="n">{fmt(p.legDarts, 1)}</td>
+                <td className="n">{p.s100}</td><td className="n">{p.s180}</td><td className="n">{p.busts}</td><td className="n">{fmtPct(p.winPct)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </Card>
+      <Card title="Laatste spellen">
+        <div className="table-scroll">
+          <table>
+            <thead><tr><th>Spel</th><th className="n">Gem.</th><th className="n">Dubbel</th><th className="n">40+</th><th className="n">60+</th><th className="n">100+</th><th className="n">Busts</th></tr></thead>
+            <tbody>{[...pg].reverse().slice(0, 30).map(p => (
+              <tr key={p.id}>
+                <td>{dateNl(p.at)}<div className="muted small">{p.label}{p.result === 'won' ? ' · W' : p.result === 'lost' ? ' · V' : ''}</div></td>
+                <td className="n"><b>{fmt(p.avg3)}</b></td><td className="n">{p.doubleDarts ? `${p.doubleHits}/${p.doubleDarts}` : '–'}</td>
+                <td className="n">{p.bands?.[40] ?? '–'}</td><td className="n">{p.bands?.[60] ?? '–'}</td><td className="n">{p.s100}</td><td className="n">{p.busts}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </Card>
+    </>
+  )
+}
+
 function X01Trend({ st }) {
   const pg = st.perGame
   return (
     <>
       <Card title="Gemiddelde per spel"><LineChart label="3-dart gemiddelde per spel" points={pg.map(p => ({ y: p.avg3, at: p.at, label: p.label }))} refLine={st.stats.avg3} refLabel="totaal gemiddelde" /></Card>
       <Card title="First 9 per spel"><LineChart label="first 9 per spel" points={pg.map(p => ({ y: p.first9, at: p.at, label: p.label }))} refLine={st.stats.first9Avg} refLabel="totaal first 9" /></Card>
+      <Card title="Darts per gewonnen leg (lager is beter)"><LineChart label="darts per leg per spel" digits={1} points={pg.filter(p => p.legDarts != null).map(p => ({ y: p.legDarts, at: p.at, label: p.label }))} refLine={st.legs.avgDarts} refLabel="totaal" /></Card>
+      <Card title="Dubbel-% per spel"><LineChart label="dubbel-% per spel" unit="%" digits={0} points={pg.filter(p => p.dartPct != null).map(p => ({ y: p.dartPct, at: p.at, label: p.label }))} refLine={st.checkout.dartPct} refLabel="totaal" /></Card>
       <Card title="Uitgooi-% per spel"><LineChart label="uitgooi-% per spel" unit="%" digits={0} points={pg.filter(p => p.checkoutPct != null).map(p => ({ y: p.checkoutPct, at: p.at, label: p.label }))} refLine={st.checkout.turnPct} refLabel="totaal" /></Card>
     </>
   )

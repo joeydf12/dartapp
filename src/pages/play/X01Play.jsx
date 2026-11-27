@@ -1,9 +1,13 @@
 // X01 voor 1–6 spelers: scorebord, invoer (totaal / per dart / bord / spraak),
 // beurt corrigeren, wedstrijdstats, caller.
+// Op een telefoon past alles op één scherm: scorebord, beurten, invoer en knoppen.
 import React, { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { doubleTarget } from '../../lib/darts/rules.js'
 import { turnRules, canFinish, OUT_LABEL, IN_LABEL } from '../../lib/darts/x01rules.js'
 import { Card } from '../../components/ui.jsx'
+import GameStats from '../../components/GameStats.jsx'
+import { gameStats } from '../../lib/statsAgg.js'
 import { savePrefs, loadPrefs } from '../../lib/store.js'
 import { playerName } from '../../lib/model.js'
 import { ResultCard, dartLabelShort } from './Shared.jsx'
@@ -56,10 +60,21 @@ export default function X01Play({ game, view, apply, undoLast, replace, rematch,
     ? `${names[last.player]} gooit ${last.score} uit · leg in ${view.turns.filter(t => t.legNumber === last.legNumber && t.player === last.player).reduce((a, t) => a + t.dartsThrown, 0)} darts`
     : null
   const format = [raw.startScore, raw.setsToWin > 1 ? `first to ${raw.setsToWin} sets (${raw.legsToWin} legs)` : solo ? `${raw.legsToWin} leg${raw.legsToWin > 1 ? 's' : ''}` : `first to ${raw.legsToWin}`, raw.in !== 'straight' ? IN_LABEL[raw.in] : null, OUT_LABEL[raw.out]].filter(Boolean).join(' · ')
+  const stats = () => <MatchStats view={view} names={names} />
+  // 📊 en invoerwissel staan in de titelbalk (scheelt een regel op kleine schermen).
+  const [slot, setSlot] = useState(null)
+  useEffect(() => { setSlot(document.getElementById('topbar-slot')) }, [])
 
   return (
     <>
-      <div className="muted small center">{format}</div>
+      <div className="playbar"><span className="muted small">{format}</span></div>
+      {slot && !view.finished && !editing && createPortal(
+          <span className="row">
+            <button className={`btn ghost tiny ${showStats ? 'on' : ''}`} onClick={() => setShowStats(s => !s)} aria-expanded={showStats} aria-label="Stats van dit spel">📊</button>
+            <button className="btn ghost tiny" onClick={() => setEntry(entry === 'total' ? 'darts' : 'total')} aria-label={entry === 'total' ? 'Invoer per dart' : 'Invoer per totaal'}>
+              {entry === 'total' ? '🎯 Per dart' : '🔢 Totaal'}
+            </button>
+          </span>, slot)}
       <div className={`board ${solo ? 'solo' : n > 2 ? 'multi' : ''}`}>
         {players.map((pl, p) => {
           const rem = raw.remaining[p]
@@ -83,10 +98,10 @@ export default function X01Play({ game, view, apply, undoLast, replace, rematch,
       {n <= 2 && <LegTurns turns={legTurns} players={players} onEdit={view.finished ? null : setEditing} canEdit={canEdit} />}
       {legMsg && <div className="ok center small">🎯 {legMsg}</div>}
       {err && <div className="err">{err}</div>}
+      {showStats && !view.finished && <Card title="Dit spel" right={<button className="btn ghost tiny" onClick={() => setShowStats(false)} aria-label="Sluiten">✕</button>}>{stats()}</Card>}
 
       {view.finished ? (
-        <ResultCard game={game} view={view} names={names} done={done} undoLast={undoLast} rematch={rematch}
-          extra={<MatchStats view={view} names={names} />} />
+        <ResultCard game={game} view={view} names={names} done={done} undoLast={undoLast} rematch={rematch} extra={stats()} />
       ) : editing ? (
         <Card title={`Beurt corrigeren (was ${editing.isBust ? 'bust' : editing.score})`} className="ask">
           <div className="muted small">{names[editing.player]} · leg {editing.legNumber} · rest vooraf {editing.remainingBefore}. Vul de juiste score in.</div>
@@ -94,28 +109,28 @@ export default function X01Play({ game, view, apply, undoLast, replace, rematch,
           <button className="btn ghost block" onClick={() => setEditing(null)}>Annuleren</button>
         </Card>
       ) : (
-        <>
+        <div className="play-input">
           {botTurn ? <div className="hint center" aria-live="polite">🤖 {names[current]} gooit…</div> : (
             <>
-              {!solo && <div className="muted small center">Aan de beurt: <b>{names[current]}</b></div>}
-              {info && <FinishInfo info={info} />}
+              {n > 2 && <div className="muted small center">Aan de beurt: <b>{names[current]}</b></div>}
+              {info && !(info.kind === 'double' && !info.route?.[1]) && <FinishInfo info={info} />}
             </>
           )}
-          <div className={botTurn ? 'overlay' : ''}>
+          <div className={`play-pad ${botTurn ? 'overlay' : ''}`}>
             {entry === 'total'
               ? <TotalPad key={view.turns.length} remaining={remNow} rules={rules} onSubmit={apply} disabled={botTurn} />
               : <DartPad key={view.turns.length} remaining={remNow} rules={rules} onSubmit={apply} disabled={botTurn} />}
           </div>
-          {last && <div className="lastturn small center">Vorige · {names[last.player]}: <b>{last.isBust ? 'bust' : last.score}</b>{last.darts?.length ? <span className="muted"> ({last.darts.map(dartLabelShort).join(' · ')})</span> : null}{canEdit(last) && n <= 2 && <span className="muted"> · tik een score hierboven om te corrigeren</span>}</div>}
-          <div className="row between">
-            <button className="btn" onClick={undoLast} disabled={!game.inputs.length}>↶ Ongedaan</button>
-            <button className="btn ghost small" onClick={() => setShowStats(s => !s)} aria-expanded={showStats}>📊 Stats</button>
-            <button className="btn ghost small" onClick={() => setEntry(entry === 'total' ? 'darts' : 'total')}>
-              {entry === 'total' ? '🎯 Per dart' : '🔢 Totaal'}
-            </button>
+          <div className="actionrow">
+            <button className="btn undo" onClick={undoLast} disabled={!game.inputs.length} aria-label="Ongedaan maken: laatste beurt terug">↶ Pijl terug</button>
+            {last && (
+              <div className="lastturn small">
+                <span className="muted">vorige · {names[last.player]}</span>
+                <b>{last.isBust ? 'bust' : last.score}{last.darts?.length ? <span className="muted"> ({last.darts.map(dartLabelShort).join(' ')})</span> : null}</b>
+              </div>
+            )}
           </div>
-          {showStats && <Card title="Dit spel"><MatchStats view={view} names={names} /></Card>}
-        </>
+        </div>
       )}
     </>
   )
@@ -124,11 +139,12 @@ export default function X01Play({ game, view, apply, undoLast, replace, rematch,
 // Beurten in de huidige leg (1–2 spelers), aantikbaar om te corrigeren.
 function LegTurns({ turns, players, onEdit, canEdit }) {
   if (!turns.length) return null
+  const keep = players.length === 1 ? 10 : 5
   return (
-    <div className={`legturns ${players.length === 1 ? 'solo' : ''}`} aria-label="Beurten deze leg">
+    <div className={`legturns ${players.length === 1 ? 'solo' : ''}`} aria-label="Beurten deze leg (tik om te corrigeren)">
       {players.map((_, p) => (
         <div key={p} className="legturns-col">
-          {turns.filter(t => t.player === p).slice(-8).map(t => (
+          {turns.filter(t => t.player === p).slice(-keep).map(t => (
             onEdit && canEdit(t)
               ? <button key={t.seq} type="button" className={tsClass(t)} onClick={() => onEdit(t)} aria-label={`Beurt ${t.isBust ? 'bust' : t.score} corrigeren`}>{t.isBust ? 'bust' : t.score}</button>
               : <span key={t.seq} className={tsClass(t)}>{t.isBust ? 'bust' : t.score}</span>
@@ -139,62 +155,12 @@ function LegTurns({ turns, players, onEdit, canEdit }) {
   )
 }
 
-// Statistieken van één speler in dit spel.
-export function playerStats(turns, p, out = 'double') {
-  const own = turns.filter(t => t.player === p)
-  const darts = own.reduce((a, t) => a + t.dartsThrown, 0)
-  const pts = own.reduce((a, t) => a + t.score, 0)
-  const legs = [...new Set(own.map(t => t.legNumber))]
-  const f9 = legs.flatMap(l => own.filter(t => t.legNumber === l).slice(0, 3))
-  const chances = own.filter(t => t.remainingBefore <= 170 && canFinish(t.remainingBefore, out)).length
-  const outs = own.filter(t => t.isCheckout)
-  const atD = own.reduce((a, t) => a + (t.dartsAtDouble ?? 0), 0)
-  const legDarts = legs.map(l => own.filter(t => t.legNumber === l)).filter(ts => ts.some(t => t.isCheckout)).map(ts => ts.reduce((a, t) => a + t.dartsThrown, 0))
-  const sc = own.filter(t => !t.isBust)
-  return {
-    avg: darts ? (pts / darts) * 3 : null, ppd: darts ? pts / darts : null,
-    first9: f9.length ? (f9.reduce((a, t) => a + t.score, 0) / f9.reduce((a, t) => a + t.dartsThrown, 0)) * 3 : null,
-    darts, outPct: chances ? (outs.length / chances) * 100 : null, outs: outs.length, chances, atD,
-    s180: sc.filter(t => t.score === 180).length, s140: sc.filter(t => t.score >= 140).length, s100: sc.filter(t => t.score >= 100).length,
-    high: sc.length ? Math.max(...sc.map(t => t.score)) : null, highOut: outs.length ? Math.max(...outs.map(t => t.score)) : null,
-    bestLeg: legDarts.length ? Math.min(...legDarts) : null,
-  }
-}
-
-// Wedstrijdstatistieken: solo als tegels, met tegenstanders in kolommen.
+// Wedstrijdstatistieken (alle spelers), zelfde cijfers als in de geschiedenis.
 function MatchStats({ view, names }) {
-  const out = view.raw.out
-  const st = view.players.map((_, p) => playerStats(view.turns, p, out))
-  const f = (v, d = 1) => (v == null ? '–' : typeof v === 'number' && d ? v.toFixed(d) : v)
-  const rows = [
-    ['Gemiddelde', s => f(s.avg), s => s.avg ?? 0],
-    ['First 9', s => f(s.first9), s => s.first9 ?? 0],
-    ['PPD', s => f(s.ppd, 2), s => s.ppd ?? 0],
-    ['Uitgooi-%', s => (s.outPct == null ? '–' : `${Math.round(s.outPct)}% (${s.outs}/${s.chances})`), s => s.outPct ?? 0],
-    ['Dubbels raak / gegooid', s => `${s.outs} / ${s.atD}`, null],
-    ['Beste leg', s => (s.bestLeg ? `${s.bestLeg} dts` : '–'), s => -(s.bestLeg ?? 999)],
-    ['Hoogste uitgooi', s => f(s.highOut, 0), s => s.highOut ?? 0],
-    ['Hoogste beurt', s => f(s.high, 0), s => s.high ?? 0],
-    ["180's", s => s.s180, s => s.s180],
-    ['140+', s => s.s140, s => s.s140],
-    ['100+', s => s.s100, s => s.s100],
-    ['Darts', s => s.darts, null],
-  ]
-  if (st.length === 1) return <div className="detail" style={{ marginTop: 8 }}>{rows.slice(0, 9).map(([k, v]) => <div key={k}><b>{v(st[0])}</b><span>{k.toLowerCase()}</span></div>)}</div>
   const raw = view.raw
-  return (
-    <>
-      <div className="muted center" style={{ marginTop: 4 }}>{raw.setsToWin > 1 ? `Sets ${raw.setsWon.join(' – ')} · ` : ''}Legs {raw.legsWonTotal.join(' – ')}</div>
-      <div className="table-scroll">
-        <table className="vs">
-          <thead><tr><th></th>{names.map((nm, i) => <th key={i}>{nm}</th>)}</tr></thead>
-          <tbody>{rows.map(([k, v, cmp]) => {
-            const vals = cmp ? st.map(cmp) : null
-            const best = vals ? Math.max(...vals) : null
-            return <tr key={k}><th>{k}</th>{st.map((s, i) => <td key={i} className={vals && vals[i] === best && vals.filter(x => x === best).length === 1 ? 'better' : ''}>{v(s)}</td>)}</tr>
-          })}</tbody>
-        </table>
-      </div>
-    </>
-  )
+  const st = view.players.map((_, p) => gameStats(view.turns.filter(t => t.player === p), raw.out))
+  const header = view.players.length > 1
+    ? <div className="muted center small">{raw.setsToWin > 1 ? `Sets ${raw.setsWon.join(' – ')} · ` : ''}Legs {raw.legsWonTotal.join(' – ')}</div>
+    : null
+  return <GameStats st={st} names={names} header={header} />
 }

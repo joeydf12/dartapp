@@ -65,7 +65,7 @@ describe('scherm: X01 per dart', () => {
   })
   it('uitgooiroute is aan te tikken en telt darts op de dubbel', () => {
     start({ kind: 'x01', mode: 'solo', config: { startScore: 40, legs: 1, doubleOut: true, starter: 'me', entry: 'darts' } })
-    expect(screen.getByText(/Je staat op D20/)).toBeTruthy()
+    expect(screen.getByText(/op D20/)).toBeTruthy()
     fireEvent.click(btn('Gooi D20'))
     const t = toPayload(loadActive()).turns[0]
     expect(t.isCheckout).toBe(true)
@@ -122,7 +122,7 @@ describe('scherm: X01 snelscoren', () => {
   })
   it('snelscore die bust zou geven is uitgeschakeld; Bust-knop werkt', () => {
     x01(50)
-    expect(btn('60').disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: '60' })).toBeNull()   // vanaf 50 alleen snelscores die kunnen
     fireEvent.click(btn('Bust'))
     if (screen.queryByText(/op een dubbel/)) fireEvent.click(screen.getAllByRole('button', { name: /^[0-3]$/ })[0])
     const t = toPayload(loadActive()).turns[0]
@@ -153,7 +153,7 @@ describe('scherm: andere spellen', () => {
   it('around the clock tegen bot: raak telt, bot reageert', async () => {
     start({ kind: 'around_clock', mode: 'bot', botLevel: 10, config: { starter: 'me' } })
     fireEvent.click(btn(/Raak 1/)); fireEvent.click(btn(/Raak 2/)); fireEvent.click(screen.getAllByRole('button', { name: 'Mis' })[0])
-    expect(screen.getByText(/2/21 ·/)).toBeTruthy()
+    expect(screen.getByText(/2\/21 ·/)).toBeTruthy()
     await tick(1000)
     expect(loadActive().inputs.length).toBe(2)
   })
@@ -181,5 +181,13 @@ describe('statistieken', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'X01' }))
     expect(await screen.findByText('Uitgooien')).toBeTruthy()
     expect(screen.getAllByText('33%').length).toBeGreaterThan(0)   // 1 van 3 dubbelkansen
+    // Nieuwe tabbladen renderen met dezelfde data
+    fireEvent.click(screen.getByRole('tab', { name: 'Voortgang' }))
+    expect(await screen.findByText('Per maand')).toBeTruthy()
+    expect(screen.getByText('Laatste spellen')).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Scoren' }))
+    expect(screen.getByText('10+')).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Uitgooien' }))
+    expect(screen.getByText('Per dubbel')).toBeTruthy()
   })
 })

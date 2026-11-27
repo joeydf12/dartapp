@@ -4,6 +4,8 @@ import { KINDS, playersOf } from '../lib/model.js'
 import { loadActive, clearActive, dropFromOutbox } from '../lib/store.js'
 import { useData } from '../lib/data.js'
 import { Screen, Card, dateNl, timeNl, Chips } from '../components/ui.jsx'
+import GameStats from '../components/GameStats.jsx'
+import { gameStats, outModeOf } from '../lib/statsAgg.js'
 
 const label = g => {
   const s = g.summary || {}
@@ -39,16 +41,17 @@ function Detail({ g, turns, user }) {
   const pts = mine.reduce((a, t) => a + t.score, 0)
   const best = mine.reduce((a, t) => Math.max(a, t.isBust ? 0 : t.score), 0)
   const [review, setReview] = useState(false)
-  const items = g.kind === 'x01'
-    ? [['gem. (3 darts)', darts ? ((pts / darts) * 3).toFixed(1) : '–'], ['hoogste beurt', best || '–'], ['darts', darts],
-       ['uitgegooid', mine.filter(t => t.isCheckout).length], ['hoogste uitgooi', mine.filter(t => t.isCheckout).reduce((a, t) => Math.max(a, t.score), 0) || '–'], ['bust', mine.filter(t => t.isBust).length]]
-    : [['beurten', mine.length], ['darts', darts], ['punten', pts]]
+  const ordered = useMemo(() => [...turns].sort((a, b) => a.seq - b.seq), [turns])
+  const x01 = useMemo(() => (g.kind === 'x01' ? players.map((_, i) => gameStats(ordered.filter(t => playerIdx(t) === i), outModeOf(g))) : null), [g, ordered])
+  const items = [['beurten', mine.length], ['darts', darts], ['punten', pts], ['hoogste', best || '–']]
   const legs = g.kind === 'x01' ? [...new Set(turns.map(t => t.legNumber))].sort((a, b) => a - b) : []
   return (
     <>
-      <div className="detail">
-        {items.map(([k, v]) => <div key={k}><b>{v}</b><span>{k}</span></div>)}
-      </div>
+      {x01 ? <div className="hist-stats"><GameStats st={x01} names={names} /></div> : (
+        <div className="detail">
+          {items.map(([k, v]) => <div key={k}><b>{v}</b><span>{k}</span></div>)}
+        </div>
+      )}
       {legs.length > 0 && (
         <div className="legs-detail">
           {legs.map(l => {

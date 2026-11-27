@@ -6,11 +6,11 @@
 //   isCheckout, remainingBefore, mode, darts? (met doubleTarget/doubleHit) }
 
 // Score-categorieën voor het overzicht "hoe vaak 20+, 30+, …". Cumulatief:
-// een 45 telt mee bij 20+, 30+ en 40+. Busts tellen nergens mee; 180 is exact.
-export const SCORE_BANDS = [20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180]
+// een 45 telt mee bij 10+, 20+, 30+ en 40+. Busts tellen nergens mee; 180 is exact.
+export const SCORE_BANDS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 180]
 export const bandLabel = b => (b === 180 ? "180" : `${b}+`)
 
-import { canCheckout } from './rules.js'
+import { canCheckout, isOnDouble, doubleTarget } from './rules.js'
 
 function emptyStats(playerId) {
   return {
@@ -22,7 +22,7 @@ function emptyStats(playerId) {
     highestTurn: null, lowestTurn: null,
     highestCheckout: null, checkouts: 0, busts: 0,
     doublesAttempted: 0, doublesHit: 0, checkoutPct: null,
-    doubles: {}, // { [target]: { attempted, hit } } — alleen uit invoer per dart
+    doubles: {}, // { [target]: { attempted, hit } } — per dart, of bij totaalinvoer de gekozen dubbel
     mostMissedDouble: null,
     dartDataTurns: 0, // aantal beurten waarvan de losse darts bekend zijn
     doubleUnknown: 0, // beurten waarbij op een dubbel gegooid kan zijn maar het aantal onbekend is (oude invoer)
@@ -60,9 +60,17 @@ export function computePlayerStats(turns) {
       s.highestCheckout = Math.max(s.highestCheckout ?? 0, t.score)
     }
     // Totaalinvoer: aantal darts op de dubbel is gevraagd (of stond vast). Raak = uitgegooid.
+    // Welke dubbel: zoals gekozen bij de invoer, anders die waar de beurt op begon.
     if (t.mode !== 'darts' && t.dartsAtDouble > 0) {
       s.doublesAttempted += t.dartsAtDouble
       if (t.isCheckout) s.doublesHit++
+      const target = t.doubleTarget ?? (isOnDouble(t.remainingBefore) ? doubleTarget(t.remainingBefore) : null)
+      if (target != null) {
+        const k = String(target)
+        s.doubles[k] ??= { attempted: 0, hit: 0 }
+        s.doubles[k].attempted += t.dartsAtDouble
+        if (t.isCheckout) s.doubles[k].hit++
+      }
     }
     if (t.mode === 'darts' && Array.isArray(t.darts)) {
       s.dartDataTurns++

@@ -2,6 +2,9 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
 import './index.css'
+
+// iOS Safari toont :active (ingedrukte knop) alleen met een touchstart-luisteraar.
+document.addEventListener('touchstart', () => {}, { passive: true })
 import { registerSW } from 'virtual:pwa-register'
 
 // Nieuwe versie online? Dan direct overschakelen (en elk uur even controleren).
