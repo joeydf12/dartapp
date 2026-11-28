@@ -257,7 +257,7 @@ function X01Finish({ st }) {
           <HBars rows={st.extra.byDarts.map(b => ({ label: `${b.n} dart${b.n > 1 ? 's' : ''}`, value: b.count, text: `${b.count}× · ${fmtPct((b.count / Math.max(1, s.checkouts)) * 100)}` }))} />
         </div>
       </Card>
-      <Card title="Uitgooi-% per rest">
+      <Card title="Uitgooi-% per bereik">
         <HBars max={100} rows={c.byRange.map(r => ({ label: r.label, value: r.pct ?? 0, text: r.chances ? `${fmtPct(r.pct)} · ${r.hit}/${r.chances}` : '–' }))} />
       </Card>
       <Card title="Dubbelkaart" right={<span className="muted small">tik voor details</span>}>
@@ -270,6 +270,7 @@ function X01Finish({ st }) {
         ) : <div className="muted small">De dubbelkaart vult zich zodra je op een dubbel gooit. Bij invoer per totaal kies je na de beurt op welke dubbel.</div>}
         {s.doubleUnknown > 0 && <div className="muted small" style={{ marginTop: 6 }}>Bij {s.doubleUnknown} oudere beurt(en) is het aantal darts op de dubbel onbekend.</div>}
       </Card>
+      <PerRest list={st.restList} />
       {st.doubleList.length > 0 && (
         <Card title="Per dubbel">
           <div className="table-scroll">
@@ -357,6 +358,8 @@ function X01Progress({ st }) {
   const pg = st.perGame
   return (
     <>
+      <Compare st={st} />
+      <YearReview st={st} />
       {pr.length >= 2 && (
         <Card title={`Sinds ${first.label}`}>
           <div className="stats-grid">
@@ -402,6 +405,124 @@ function X01Progress({ st }) {
   )
 }
 
+// Vergelijk de laatste periode met de periode daarvoor, met procentuele verandering.
+const CMP_ROWS = [
+  ['Gemiddelde', 'avg3', 1], ['First 9', 'first9', 1], ['Uitgooi-% per kans', 'outPct', 0, '%'], ['Dubbel-% per dart', 'dartPct', 0, '%'],
+  ['Darts per leg', 'legDarts', 1, '', true], ['100+ per spel', 's100PerGame', 1], ['Busts per spel', 'bustsPerGame', 1, '', true],
+]
+function Compare({ st }) {
+  const [days, setDays] = useState(30)
+  const c = useMemo(() => st.compare(days), [st, days])
+  return (
+    <Card title="Vergelijk periodes">
+      <Chips small label="Periode" value={days} onChange={setDays} options={[{ value: 7, label: '7 dagen' }, { value: 30, label: '30 dagen' }, { value: 90, label: '3 maanden' }, { value: 365, label: 'Jaar' }]} />
+      {!c.cur.games ? <div className="muted small" style={{ marginTop: 8 }}>Geen X01-spellen in de laatste {days} dagen.</div> : (
+        <div className="table-scroll" style={{ marginTop: 8 }}>
+          <table>
+            <thead><tr><th></th><th className="n">Nu</th><th className="n">Ervoor</th><th className="n">Verschil</th></tr></thead>
+            <tbody>
+              <tr><td className="muted">Spellen</td><td className="n">{c.cur.games}</td><td className="n">{c.prev.games}</td><td></td></tr>
+              {CMP_ROWS.map(([label, k, d, unit = '', lowerBetter]) => {
+                const a = c.cur[k], b = c.prev[k]
+                const diff = a != null && b != null ? a - b : null
+                const rel = diff != null && b ? (diff / b) * 100 : null
+                const good = diff != null && (lowerBetter ? diff < 0 : diff > 0)
+                return (
+                  <tr key={k}>
+                    <td>{label}</td>
+                    <td className="n"><b>{a == null ? '–' : `${fmt(a, d)}${unit}`}</b></td>
+                    <td className="n muted">{b == null ? '–' : `${fmt(b, d)}${unit}`}</td>
+                    <td className="n">{diff == null || Math.abs(diff) < 0.05 ? '–' : <span className={`delta ${good ? 'up' : 'down'}`}>{diff > 0 ? '▲' : '▼'} {unit === '%' ? `${Math.abs(diff).toFixed(0)} pt` : `${Math.abs(rel ?? 0).toFixed(0)}%`}</span>}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="muted small" style={{ marginTop: 6 }}>Laatste {days} dagen tegenover de {days} dagen daarvoor{c.prev.games ? '' : ' (daar zijn nog geen spellen)'}.</div>
+    </Card>
+  )
+}
+
+function YearReview({ st }) {
+  const [year, setYear] = useState(st.years[0])
+  const r = useMemo(() => (year ? st.review(year) : null), [st, year])
+  if (!r) return null
+  const t = (label, value, sub) => <div className="stat"><b>{value}</b><span>{label}{sub ? <em> · {sub}</em> : null}</span></div>
+  return (
+    <Card title={`Jaaroverzicht ${year}`} className="highlight">
+      {st.years.length > 1 && <Chips small label="Jaar" value={year} onChange={setYear} options={st.years.map(y => ({ value: y, label: y }))} />}
+      <div className="stats-grid" style={{ marginTop: 10 }}>
+        {t('spellen', r.games, `${r.activeMonths} mnd actief`)}
+        {t('darts gegooid', r.darts.toLocaleString('nl-NL'))}
+        {t('gemiddelde', fmt(r.avg3))}
+        {t('first 9', fmt(r.first9))}
+        {t('uitgooi-%', fmtPct(r.outPct))}
+        {t('dubbel-%', fmtPct(r.dartPct))}
+        {t('100+', r.s100)}
+        {t('140+', r.s140)}
+        {t("180's", r.s180)}
+        {t('hoogste uitgooi', r.highOut ?? '–')}
+        {t('beste leg', r.bestLeg ? `${r.bestLeg} dts` : '–')}
+        {t('gewonnen', `${r.won}–${r.lost}`)}
+      </div>
+      {(r.bestGame || r.favScore) && (
+        <div className="tipline">
+          {r.bestGame && <>Beste spel: <b>{fmt(r.bestGame.avg3)}</b> gemiddeld op {dateNl(r.bestGame.at)}. </>}
+          {r.favScore && <>Je gooide het vaakst <b>{r.favScore.score}</b> ({r.favScore.n}×).</>}
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function Milestones({ m }) {
+  const [all, setAll] = useState(false)
+  return (
+    <Card title={`Mijlpalen · ${m.done.length} van ${m.total}`}>
+      <div className="progress" style={{ marginBottom: 12 }}><span style={{ width: `${(m.done.length / m.total) * 100}%` }} /></div>
+      {m.next.length > 0 && (
+        <>
+          <div className="gs-sub">Volgende doelen</div>
+          <div className="badges">{m.next.map(x => <span key={x.id} className="badge next"><b>{x.label}</b><em>{x.group}</em></span>)}</div>
+        </>
+      )}
+      {m.done.length > 0 && (
+        <>
+          <div className="gs-sub">Gehaald</div>
+          <div className="badges">{(all ? m.done : m.done.slice(0, 8)).map(x => <span key={x.id} className="badge done"><b>🏅 {x.label}</b><em>{dateNl(x.at)}</em></span>)}</div>
+          {m.done.length > 8 && <button className="btn ghost small" onClick={() => setAll(a => !a)}>{all ? 'Minder' : `Alle ${m.done.length} tonen`}</button>}
+        </>
+      )}
+    </Card>
+  )
+}
+
+// Uitgooi per rest: welke uitgooiers lukken, welke moet je oefenen.
+function PerRest({ list }) {
+  const [sort, setSort] = useState('often')
+  const [all, setAll] = useState(false)
+  if (!list.length) return null
+  const sorted = [...list].sort(sort === 'often' ? (a, b) => b.chances - a.chances || a.rest - b.rest : sort === 'worst' ? (a, b) => (a.pct - b.pct) || b.chances - a.chances : (a, b) => a.rest - b.rest)
+  const rows = sort === 'worst' ? sorted.filter(r => r.chances >= 3) : sorted
+  const shown = all ? rows : rows.slice(0, 12)
+  const practice = list.filter(r => r.chances >= 3).sort((a, b) => a.pct - b.pct || b.chances - a.chances).slice(0, 3)
+  return (
+    <Card title="Uitgooi-% per rest">
+      <Chips small label="Sorteren" value={sort} onChange={s => { setSort(s); setAll(false) }} options={[{ value: 'often', label: 'Vaakst' }, { value: 'worst', label: 'Laagste %' }, { value: 'rest', label: 'Op rest' }]} />
+      <div className="table-scroll" style={{ marginTop: 8 }}>
+        <table>
+          <thead><tr><th>Rest</th><th className="n">Kansen</th><th className="n">Uit</th><th className="n">%</th></tr></thead>
+          <tbody>{shown.map(r => <tr key={r.rest}><td><b>{r.rest}</b></td><td className="n">{r.chances}</td><td className="n">{r.hit}</td><td className="n">{fmtPct(r.pct)}</td></tr>)}</tbody>
+        </table>
+      </div>
+      {rows.length > 12 && <button className="btn ghost small" onClick={() => setAll(a => !a)}>{all ? 'Minder' : `Alle ${rows.length} tonen`}</button>}
+      {practice.length > 0 && <div className="tipline">Oefen deze: {practice.map(r => <b key={r.rest}> {r.rest} ({fmtPct(r.pct)})</b>)}. Oefen ze in Random Checkout (bereik) of met een solo-leg.</div>}
+    </Card>
+  )
+}
+
 function X01Trend({ st }) {
   const pg = st.perGame
   return (
@@ -419,6 +540,8 @@ function X01Records({ st }) {
   const r = st.records, s = st.stats
   const row = (label, value, sub) => <div className="record"><span>{label}</span><b>{value}</b>{sub && <em>{sub}</em>}</div>
   return (
+    <>
+    <Milestones m={st.milestones} />
     <Card title="Persoonlijke records">
       <div className="records">
         {row('Hoogste gemiddelde (spel)', r.bestAvg ? fmt(r.bestAvg.avg3) : '–', r.bestAvg && `${dateNl(r.bestAvg.at)} · ${r.bestAvg.label}`)}
@@ -430,6 +553,7 @@ function X01Records({ st }) {
         {row('Langste winstreeks', st.overview.bestStreak || '–')}
       </div>
     </Card>
+    </>
   )
 }
 

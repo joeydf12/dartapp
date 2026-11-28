@@ -21,6 +21,18 @@ export const legacyLevel = l => 1 + ((Math.min(10, Math.max(1, l)) - 1) * 19) / 
 // 3-dart gemiddelde per niveau (501 dubbel uit). De bot stuurt per leg bij naar
 // dit gemiddelde (zie steerLevel); gesimuleerd ligt 80% van de legs binnen ±6.
 export const LEVEL_AVG = [30, 33, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 79, 83, 87, 91, 94, 97, 100]
+// Precies (gebroken) niveau bij een gewenst gemiddelde: voor "bot met eigen gemiddelde".
+export function levelForAvgExact(avg) {
+  const a = Math.min(MAX_BOT_AVG, Math.max(MIN_BOT_AVG, avg))
+  if (a <= LEVEL_AVG[0]) return 1 - (LEVEL_AVG[0] - a) / 3
+  for (let i = 0; i < MAX_LEVEL - 1; i++) {
+    if (a <= LEVEL_AVG[i + 1]) return i + 1 + (a - LEVEL_AVG[i]) / (LEVEL_AVG[i + 1] - LEVEL_AVG[i])
+  }
+  return MAX_LEVEL
+}
+// Niveau waarmee een bot-speler gooit (eigen gemiddelde gaat voor).
+export const botLevelOf = pl => (pl?.botAvg ? levelForAvgExact(pl.botAvg) : pl?.botLevel || 5)
+export const botAvgName = avg => `Bot ±${Math.round(avg)}`
 export const levelForAverage = avg => {
   let best = 1
   for (let l = 1; l <= MAX_LEVEL; l++) if (Math.abs(LEVEL_AVG[l - 1] - avg) < Math.abs(LEVEL_AVG[best - 1] - avg)) best = l
@@ -32,8 +44,12 @@ const skill = level => (Math.min(MAX_LEVEL + 5, Math.max(-6, level)) - 1) / (MAX
 const clampP = p => Math.min(0.97, Math.max(0.02, p))
 
 // Verwacht gemiddelde bij een (gebroken) niveau.
+// Onder niveau 1 loopt het door (3 gemiddelde per niveau), voor bots met een
+// eigen, laag gemiddelde.
+export const MIN_BOT_AVG = 20, MAX_BOT_AVG = LEVEL_AVG[LEVEL_AVG.length - 1]
 export function avgForLevel(level) {
-  const l = Math.min(MAX_LEVEL, Math.max(1, level))
+  if (level < 1) return Math.max(MIN_BOT_AVG, LEVEL_AVG[0] - (1 - level) * 3)
+  const l = Math.min(MAX_LEVEL, level)
   const i = Math.floor(l) - 1
   return i >= MAX_LEVEL - 1 ? LEVEL_AVG[MAX_LEVEL - 1] : LEVEL_AVG[i] + (l - i - 1) * (LEVEL_AVG[i + 1] - LEVEL_AVG[i])
 }

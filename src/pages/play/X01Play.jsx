@@ -21,7 +21,7 @@ const avg3 = (turns, p) => {
 }
 const tsClass = t => `ts ${t.isBust ? 'bust' : t.isCheckout ? 'out' : t.score >= 100 ? 'high' : ''}`
 
-export default function X01Play({ game, view, apply, undoLast, replace, rematch, err, user, done, setGame }) {
+export default function X01Play({ game, view, apply, undoLast, replace, rematch, err, user, done, setGame, online, remoteTurn, syncing }) {
   const raw = view.raw
   const players = view.players
   const n = players.length
@@ -29,6 +29,8 @@ export default function X01Play({ game, view, apply, undoLast, replace, rematch,
   const leg = raw.currentLeg
   const current = view.current
   const botTurn = view.currentBot != null
+  // Niet zelf aan de beurt: bot gooit, of (online) de tegenstander.
+  const waiting = botTurn || !!remoteTurn
   const remNow = current != null ? raw.remaining[current] : 0
   const entry = game.config.entry || 'total'
   const last = view.turns[view.turns.length - 1]
@@ -41,7 +43,7 @@ export default function X01Play({ game, view, apply, undoLast, replace, rematch,
 
   const setEntry = e => { savePrefs({ entry: e }); setGame({ ...game, config: { ...game.config, entry: e } }) }
   const info = !view.finished && entry === 'total' && current != null ? finishInfo(remNow, raw.out, 3, raw.isIn[current]) : null
-  const canEdit = t => players[t.player]?.type !== 'bot'
+  const canEdit = t => !online && !!replace && players[t.player]?.type !== 'bot'
   const dartsInLeg = p => legTurns.filter(t => t.player === p).reduce((a, t) => a + t.dartsThrown, 0)
 
   // Caller + trillen na elke nieuwe beurt.
@@ -101,7 +103,7 @@ export default function X01Play({ game, view, apply, undoLast, replace, rematch,
       {showStats && !view.finished && <Card title="Dit spel" right={<button className="btn ghost tiny" onClick={() => setShowStats(false)} aria-label="Sluiten">✕</button>}>{stats()}</Card>}
 
       {view.finished ? (
-        <ResultCard game={game} view={view} names={names} done={done} undoLast={undoLast} rematch={rematch} extra={stats()} />
+        <ResultCard game={game} view={view} names={names} done={done} undoLast={undoLast} rematch={rematch} extra={stats()} share={shareSummary(view, names, format)} />
       ) : editing ? (
         <Card title={`Beurt corrigeren (was ${editing.isBust ? 'bust' : editing.score})`} className="ask">
           <div className="muted small">{names[editing.player]} · leg {editing.legNumber} · rest vooraf {editing.remainingBefore}. Vul de juiste score in.</div>
@@ -110,16 +112,16 @@ export default function X01Play({ game, view, apply, undoLast, replace, rematch,
         </Card>
       ) : (
         <div className="play-input">
-          {botTurn ? <div className="hint center" aria-live="polite">🤖 {names[current]} gooit…</div> : (
+          {waiting ? <div className="hint center" aria-live="polite">{botTurn ? `🤖 ${names[current]} gooit…` : `⏳ ${names[current]} is aan de beurt…`}</div> : (
             <>
               {n > 2 && <div className="muted small center">Aan de beurt: <b>{names[current]}</b></div>}
               {info && !(info.kind === 'double' && !info.route?.[1]) && <FinishInfo info={info} />}
             </>
           )}
-          <div className={`play-pad ${botTurn ? 'overlay' : ''}`}>
+          <div className={`play-pad ${waiting || syncing ? 'overlay' : ''}`}>
             {entry === 'total'
-              ? <TotalPad key={view.turns.length} remaining={remNow} rules={rules} onSubmit={apply} disabled={botTurn} />
-              : <DartPad key={view.turns.length} remaining={remNow} rules={rules} onSubmit={apply} disabled={botTurn} />}
+              ? <TotalPad key={view.turns.length} remaining={remNow} rules={rules} onSubmit={apply} disabled={waiting || syncing} />
+              : <DartPad key={view.turns.length} remaining={remNow} rules={rules} onSubmit={apply} disabled={waiting || syncing} />}
           </div>
           <div className="actionrow">
             <button className="btn undo" onClick={undoLast} disabled={!game.inputs.length} aria-label="Ongedaan maken: laatste beurt terug">↶ Pijl terug</button>
@@ -163,4 +165,20 @@ function MatchStats({ view, names }) {
     ? <div className="muted center small">{raw.setsToWin > 1 ? `Sets ${raw.setsWon.join(' – ')} · ` : ''}Legs {raw.legsWonTotal.join(' – ')}</div>
     : null
   return <GameStats st={st} names={names} header={header} />
+}
+
+// Korte uitslag als tekst om te delen.
+function shareSummary(view, names, format) {
+  const raw = view.raw
+  const lines = [`🎯 ${format}`]
+  if (view.players.length > 1) lines.push(names.map((nm, i) => `${nm} ${raw.setsToWin > 1 ? raw.setsWon[i] : raw.legsWonTotal[i]}`).join(' – ') + (view.winner != null ? ` · ${names[view.winner]} wint` : ''))
+  view.players.forEach((_, p) => {
+    const s = gameStats(view.turns.filter(t => t.player === p), raw.out)
+    if (!s) return
+    const bits = [`gem. ${s.avg3.toFixed(1)}`, s.first9Avg != null ? `F9 ${s.first9Avg.toFixed(1)}` : null, s.chances ? `uit ${s.checkouts}/${s.chances}` : null,
+      s.highestCheckout ? `hoogste uit ${s.highestCheckout}` : null, s.bestLeg ? `beste leg ${s.bestLeg} dts` : null,
+      s.bands[100] ? `100+ ×${s.bands[100]}` : null, s.scores180 ? `180 ×${s.scores180}` : null].filter(Boolean)
+    lines.push(`${names[p]}: ${bits.join(' · ')}`)
+  })
+  return lines.join('\n')
 }

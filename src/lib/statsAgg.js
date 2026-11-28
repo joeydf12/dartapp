@@ -50,7 +50,7 @@ function overviewOf(games) {
 function opponents(finished) {
   const out = {}
   for (const g of finished.filter(g => g.result === 'won' || g.result === 'lost')) {
-    const name = g.mode === 'bot' ? `Bot niveau ${g.botLevel}` : (g.opponentName || 'Tegenstander')
+    const name = g.mode === 'bot' ? (/^Bot ±/.test(g.opponentName || '') ? g.opponentName : `Bot niveau ${g.botLevel}`) : (g.opponentName || 'Tegenstander')
     const o = out[name] ||= { name, won: 0, lost: 0, bot: g.mode === 'bot', level: g.botLevel || 0 }
     g.result === 'won' ? o.won++ : o.lost++
   }
@@ -106,7 +106,78 @@ export function gameStats(turns, out = 'double') {
   }
 }
 
+const botLabel = g => (/^Bot ±/.test(g.opponentName || '') ? g.opponentName.replace(/^Bot/, 'bot') : `bot ${g.botLevel}`)
 const monthKey = iso => iso.slice(0, 7)
+
+// Cijfers over een groep spellen (uit perGame), gewogen over de beurten.
+function summarize(list) {
+  const points = sum(list, p => p.points), darts = sum(list, p => p.darts)
+  const chances = sum(list, p => p.chances), outs = sum(list, p => p.checkouts)
+  const dd = sum(list, p => p.doubleDarts), dh = sum(list, p => p.doubleHits)
+  return {
+    games: list.length, avg3: avg3(points, darts), first9: mean(list.map(p => p.first9).filter(x => x != null)),
+    outPct: pct(outs, chances), dartPct: pct(dh, dd), legDarts: mean(list.map(p => p.legDarts).filter(x => x != null)),
+    s100PerGame: list.length ? sum(list, p => p.s100) / list.length : null, bustsPerGame: list.length ? sum(list, p => p.busts) / list.length : null,
+  }
+}
+
+// Laatste N dagen tegenover de N dagen daarvoor (zoals "vergelijk periodes").
+export function comparePeriods(perGame, days, now = Date.now()) {
+  const t = p => new Date(p.at).getTime()
+  const cur = perGame.filter(p => t(p) > now - days * 864e5)
+  const prev = perGame.filter(p => t(p) <= now - days * 864e5 && t(p) > now - 2 * days * 864e5)
+  return { days, cur: summarize(cur), prev: summarize(prev) }
+}
+
+// Mijlpalen: wat je al gehaald hebt (met datum) en wat de volgende stap is.
+const MILESTONES = [
+  ...[60, 100, 140].map(v => ({ id: `t${v}`, group: 'Beurt', label: `Eerste ${v}+`, test: p => p.highest >= v })),
+  { id: 't180', group: 'Beurt', label: 'Eerste 180', test: p => p.s180 > 0 },
+  ...[50, 80, 100, 121, 150].map(v => ({ id: `co${v}`, group: 'Uitgooi', label: `Uitgooi van ${v}+`, test: p => (p.highOut ?? 0) >= v })),
+  { id: 'co170', group: 'Uitgooi', label: '170 uitgegooid', test: p => p.highOut === 170 },
+  ...[30, 24, 21, 18, 15, 12].map(v => ({ id: `leg${v}`, group: 'Leg', label: `Leg in ${v} darts of minder`, test: p => p.bestLeg != null && p.bestLeg <= v })),
+  { id: 'leg9', group: 'Leg', label: '9-darter', test: p => p.bestLeg === 9 },
+  ...[30, 40, 50, 60, 70, 80, 90, 100].map(v => ({ id: `avg${v}`, group: 'Gemiddelde', label: `Spel met ${v}+ gemiddelde`, test: p => (p.avg3 ?? 0) >= v })),
+  { id: 'd50', group: 'Dubbels', label: 'Spel met 50% op de dubbel', test: p => p.doubleDarts >= 4 && p.dartPct >= 50 },
+]
+const COUNT_MILESTONES = [
+  ...[1000, 5000, 10000, 25000, 50000, 100000].map(v => ({ id: `darts${v}`, group: 'Volhouden', label: `${v.toLocaleString('nl-NL')} darts gegooid`, key: 'darts', v })),
+  ...[10, 50, 100, 250, 500].map(v => ({ id: `games${v}`, group: 'Volhouden', label: `${v} X01-spellen`, key: 'games', v })),
+]
+export function milestones(perGame) {
+  const got = new Map()
+  let darts = 0, games = 0
+  for (const p of perGame) {
+    for (const m of MILESTONES) if (!got.has(m.id) && m.test(p)) got.set(m.id, p.at)
+    darts += p.darts; games++
+    for (const m of COUNT_MILESTONES) if (!got.has(m.id) && (m.key === 'darts' ? darts : games) >= m.v) got.set(m.id, p.at)
+  }
+  const all = [...MILESTONES, ...COUNT_MILESTONES].map(m => ({ id: m.id, group: m.group, label: m.label, at: got.get(m.id) || null }))
+  // Volgende doel per groep: het eerste dat nog niet gehaald is.
+  const next = [...new Set(all.map(m => m.group))].map(gr => all.find(m => m.group === gr && !m.at)).filter(Boolean)
+  return { all, done: all.filter(m => m.at).sort((a, b) => b.at.localeCompare(a.at)), next, total: all.length }
+}
+
+// Jaaroverzicht (X01) voor één jaar.
+function yearReview(perGame, mine, year) {
+  const list = perGame.filter(p => p.at.startsWith(String(year)))
+  if (!list.length) return null
+  const ids = new Set(list.map(p => p.id))
+  const turns = mine.filter(t => ids.has(t.gameId))
+  const exact = {}
+  for (const t of turns) if (!t.isBust && t.score > 0) exact[t.score] = (exact[t.score] || 0) + 1
+  const fav = Object.entries(exact).sort((a, b) => b[1] - a[1])[0]
+  const best = list.reduce((b, p) => (p.avg3 != null && (!b || p.avg3 > b.avg3) ? p : b), null)
+  const bestLegs = list.map(p => p.bestLeg).filter(x => x != null)
+  return {
+    year, ...summarize(list), darts: sum(list, p => p.darts), turns: turns.length,
+    won: list.filter(p => p.result === 'won').length, lost: list.filter(p => p.result === 'lost').length,
+    s180: sum(list, p => p.s180), s100: sum(list, p => p.s100), s140: sum(list, p => p.bands?.[140] ?? 0),
+    highOut: Math.max(0, ...list.map(p => p.highOut ?? 0)) || null, bestLeg: bestLegs.length ? Math.min(...bestLegs) : null,
+    bestGame: best, favScore: fav ? { score: Number(fav[0]), n: fav[1] } : null,
+    activeMonths: new Set(list.map(p => p.at.slice(0, 7))).size,
+  }
+}
 export const monthLabel = key => new Date(`${key}-01T12:00:00`).toLocaleDateString('nl-NL', { month: 'short', year: 'numeric' })
 
 function x01Stats(games, mine) {
@@ -160,8 +231,9 @@ function x01Stats(games, mine) {
       checkoutPct: pct(own.filter(t => t.isCheckout).length, c.length), highest: Math.max(0, ...own.filter(t => !t.isBust).map(t => t.score)),
       chances: c.length, checkouts: own.filter(t => t.isCheckout).length, busts: gs.busts, bands: gs.bands,
       doubleDarts: gs.doublesAttempted, doubleHits: gs.doublesHit, dartPct: pct(gs.doublesHit, gs.doublesAttempted),
-      legsWon: won.length, legDarts: mean(won.map(l => l.darts)),
-      label: g.mode === 'bot' ? `bot ${g.botLevel}` : g.mode === 'pvp' ? g.opponentName : 'solo', result: g.result,
+      legsWon: won.length, legDarts: mean(won.map(l => l.darts)), bestLeg: won.length ? Math.min(...won.map(l => l.darts)) : null,
+      highOut: Math.max(0, ...own.filter(t => t.isCheckout).map(t => t.score)) || null,
+      label: g.mode === 'bot' ? botLabel(g) : g.mode === 'pvp' ? g.opponentName : 'solo', result: g.result,
     }
   }).filter(Boolean)
 
@@ -178,6 +250,12 @@ function x01Stats(games, mine) {
     for (const b of SCORE_BANDS) m.bands[b] += p.bands[b]
     months.set(k, m)
   }
+  // Uitgooi per rest: hoe vaak stond je op die rest, en hoe vaak gooide je hem uit.
+  const perRest = {}
+  for (const t of chances) { const o = perRest[t.remainingBefore] ||= { rest: t.remainingBefore, chances: 0, hit: 0 }; o.chances++; if (t.isCheckout) o.hit++ }
+  const restList = Object.values(perRest).map(o => ({ ...o, pct: pct(o.hit, o.chances) }))
+  const years = [...new Set(perGame.map(p => p.at.slice(0, 4)))].sort().reverse()
+
   const progress = [...months.values()].map(m => ({
     ...m, label: monthLabel(m.key), avg3: avg3(m.points, m.darts), first9: mean(m.f9), legDarts: mean(m.legDarts),
     outPct: pct(m.checkouts, m.chances), dartPct: pct(m.doubleHits, m.doubleDarts), winPct: pct(m.won, m.won + m.lost),
@@ -244,6 +322,7 @@ function x01Stats(games, mine) {
     checkout: { doubleDarts, doubleHits, dartPct: pct(doubleHits, doubleDarts), chances: chances.length, turnPct: pct(s.checkouts, chances.length), byRange, top: topCheckouts },
     legs: { won: wonLegs.length, played: legs.size, avgDarts: mean(legDarts), best: records.bestLeg, worst: legDarts.length ? Math.max(...legDarts) : null, dist: legDist },
     perGame, records, form, exact, buckets, topScores, dartStats, bands: SCORE_BANDS, progress,
+    restList, years, review: y => yearReview(perGame, mine, y), compare: days => comparePeriods(perGame, days), milestones: milestones(perGame),
     doubleList: Object.entries(s.doubles).map(([d, o]) => ({ target: Number(d), ...o, missed: o.attempted - o.hit, pct: pct(o.hit, o.attempted) })).sort((a, b) => b.attempted - a.attempted),
     countExact: n => exact[n] || 0,
   }

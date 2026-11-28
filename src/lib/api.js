@@ -18,6 +18,7 @@ async function rpc(fn, args) {
   if (error) {
     const err = new Error(error.message || 'Er ging iets mis.')
     err.network = !error.code && /fetch|network|failed/i.test(error.message || '')
+    err.conflict = error.message === 'conflict'
     if (/uitgelogd/i.test(error.message || '')) { clearSession(); window.dispatchEvent(new Event('dartapp:logout')) }
     throw err
   }
@@ -35,4 +36,10 @@ export const api = {
   importData: payload => rpc('dartapp_import', { ...t(), p_payload: payload }),
   deleteMyData: password => rpc('dartapp_delete_my_data', { ...t(), p_password: password }),
   deleteAccount: password => rpc('dartapp_delete_account', { ...t(), p_password: password }),
+  // Online wedstrijd (zie supabase/004_online.sql)
+  onlineCreate: config => rpc('dartapp_online_create', { ...t(), p_config: config }),
+  onlineJoin: code => rpc('dartapp_online_join', { ...t(), p_code: code }),
+  onlineState: id => rpc('dartapp_online_state', { ...t(), p_id: id }),
+  onlineMove: (id, version, inputs, finished = false) => rpc('dartapp_online_move', { ...t(), p_id: id, p_version: version, p_inputs: inputs, p_finished: finished }),
+  onlineLeave: id => rpc('dartapp_online_leave', { ...t(), p_id: id }),
 }

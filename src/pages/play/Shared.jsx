@@ -4,7 +4,16 @@ import { resultOf, replayGame, playerName } from '../../lib/model.js'
 
 export const dartLabelShort = d => (d.m === 0 ? 'Mis' : d.n === 25 ? (d.m === 2 ? 'Bull' : '25') : `${['', 'S', 'D', 'T'][d.m]}${d.n}`)
 
-export function ResultCard({ game, view, names, done, undoLast, rematch, extra }) {
+// Uitslag delen (iPhone: deelmenu; anders naar het klembord).
+async function shareText(text, setMsg) {
+  try {
+    if (navigator.share) { await navigator.share({ text }); return }
+    await navigator.clipboard.writeText(text); setMsg('Gekopieerd ✓')
+  } catch (e) { if (e?.name !== 'AbortError') setMsg('Delen lukt hier niet.') }
+}
+
+export function ResultCard({ game, view, names, done, undoLast, rematch, extra, share }) {
+  const [msg, setMsg] = React.useState('')
   const r = resultOf(game, view)
   const nm = names || view.players?.map(p => playerName(p)) || []
   const title = r === 'won' ? '🏆 Gewonnen!' : r === 'draw' ? '🤝 Gelijkspel' : r === 'lost' ? `${nm[view.winner] || game.opponentName || 'Tegenstander'} wint` : '✅ Klaar'
@@ -16,6 +25,7 @@ export function ResultCard({ game, view, names, done, undoLast, rematch, extra }
         <button className="btn" onClick={undoLast}>↶ Laatste beurt terug</button>
         <button className="btn primary" onClick={done}>Afronden</button>
       </div>
+      {share && <button className="btn ghost block" style={{ marginTop: 10 }} onClick={() => shareText(share, setMsg)}>📤 Uitslag delen{msg ? ` · ${msg}` : ''}</button>}
       {rematch && <button className="btn block" style={{ marginTop: 10 }} onClick={rematch}>🔁 {view.players?.length > 1 ? 'Revanche' : 'Nog een keer'} (zelfde instellingen)</button>}
     </Card>
   )

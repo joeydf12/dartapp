@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { KINDS, CATS, newGame, uid } from '../lib/model.js'
 import { loadPrefs, savePrefs, saveActive, loadActive } from '../lib/store.js'
-import { BOT_LEVELS, LEVEL_AVG, botName, levelForAverage } from '../lib/bot.js'
+import { BOT_LEVELS, LEVEL_AVG, botName, levelForAverage, botAvgName, MIN_BOT_AVG, MAX_BOT_AVG } from '../lib/bot.js'
 import { cachedData } from '../lib/data.js'
 import { profileSummary } from '../lib/statsAgg.js'
 import { CRICKET_VARIANTS } from '../lib/games/cricket.js'
@@ -56,7 +56,11 @@ export default function NewGame({ user }) {
     setGuestName('')
   }
   const addBot = level => { if (others.length < maxOthers) setOthers([...others, { id: uid(), name: botName(level), type: 'bot', botLevel: level }]) }
-  const setBot = (i, level) => setOthers(others.map((o, j) => (j === i ? { ...o, botLevel: level, name: botName(level) } : o)))
+  // Bot met een eigen gemiddelde (bijv. 37): gooit precies op dat niveau.
+  const avgBot = avg => { const a = Math.round(Math.min(MAX_BOT_AVG, Math.max(MIN_BOT_AVG, avg))); return { name: botAvgName(a), type: 'bot', botLevel: Math.max(1, levelForAverage(a)), botAvg: a } }
+  const addAvgBot = avg => { if (others.length < maxOthers) setOthers([...others, { id: uid(), ...avgBot(avg) }]) }
+  const setBot = (i, level) => setOthers(others.map((o, j) => (j === i ? (level === 'avg' ? { ...o, ...avgBot(o.botAvg || LEVEL_AVG[(o.botLevel || 5) - 1]) } : { ...o, botLevel: level, botAvg: undefined, name: botName(level) }) : o)))
+  const setBotAvg = (i, avg) => setOthers(others.map((o, j) => (j === i ? { ...o, ...avgBot(avg) } : o)))
   const remove = i => { setOthers(others.filter((_, j) => j !== i)); setStarter(0) }
 
   const allPlayers = [{ id: 'me', name: user.displayName, type: 'me' }, ...others]
@@ -97,6 +101,9 @@ export default function NewGame({ user }) {
         ))}
       </div>
 
+      {kind === 'x01' && (
+        <button className="btn block online-btn" onClick={() => go('/online')}>🌐 Online tegen een vriend <span className="muted small">· ieder op zijn eigen telefoon</span></button>
+      )}
       {maxOthers > 0 && (
         <Card title={`Spelers (${allPlayers.length}${meta.players[1] > 1 ? ` van max. ${meta.players[1]}` : ''})`}>
           <div className="plist">
@@ -105,9 +112,13 @@ export default function NewGame({ user }) {
                 <span className="pnum">{i + 1}</span>
                 <span className="pname">{pl.type === 'bot' ? '🤖 ' : pl.type === 'me' ? '⭐ ' : '👤 '}{pl.name}</span>
                 {pl.type === 'bot' && (
-                  <select aria-label="Niveau" value={pl.botLevel} onChange={e => setBot(i - 1, Number(e.target.value))}>
-                    {BOT_LEVELS.map(l => <option key={l} value={l}>Niveau {l} · ±{LEVEL_AVG[l - 1]} gem.</option>)}
-                  </select>
+                  <span className="row botpick">
+                    <select aria-label="Niveau" value={pl.botAvg ? 'avg' : pl.botLevel} onChange={e => setBot(i - 1, e.target.value === 'avg' ? 'avg' : Number(e.target.value))}>
+                      {BOT_LEVELS.map(l => <option key={l} value={l}>Niveau {l} · ±{LEVEL_AVG[l - 1]} gem.</option>)}
+                      <option value="avg">Eigen gemiddelde…</option>
+                    </select>
+                    {pl.botAvg && <input type="number" inputMode="numeric" className="avg-in" min={MIN_BOT_AVG} max={MAX_BOT_AVG} defaultValue={pl.botAvg} aria-label="Gemiddelde van de bot" onBlur={e => setBotAvg(i - 1, Number(e.target.value) || pl.botAvg)} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} />}
+                  </span>
                 )}
                 {pl.type !== 'me' && <button className="btn ghost icon" onClick={() => remove(i - 1)} aria-label={`${pl.name} verwijderen`}>✕</button>}
               </div>
@@ -125,7 +136,7 @@ export default function NewGame({ user }) {
               {meta.bot && (
                 <div className="row wrap" style={{ marginTop: 8 }}>
                   <button className="btn" onClick={() => addBot(p.botLevel && p.botLevel <= 20 ? p.botLevel : 8)}>+ 🤖 Bot</button>
-                  {myAvg != null && <button className="btn ghost" onClick={() => addBot(levelForAverage(myAvg))}>+ 🤖 Bot zoals ik (±{Math.round(myAvg)})</button>}
+                  {myAvg != null && <button className="btn ghost" onClick={() => addAvgBot(myAvg)}>+ 🤖 Bot zoals ik (±{Math.round(myAvg)})</button>}
                 </div>
               )}
             </>

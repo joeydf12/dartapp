@@ -12,6 +12,7 @@ import Play from './pages/Play.jsx'
 const Stats = lazy(() => import('./pages/Stats.jsx'))
 const History = lazy(() => import('./pages/History.jsx'))
 const Settings = lazy(() => import('./pages/Settings.jsx'))
+const Online = lazy(() => import('./pages/Online.jsx'))
 
 const path = () => location.hash.replace(/^#/, '') || '/'
 
@@ -45,6 +46,7 @@ function page(route, user, setUser) {
     case '/play': return <Play user={user} />
     case '/stats': return <Stats user={user} />
     case '/history': return <History user={user} />
+    case '/online': return <Online user={user} />
     case '/settings': return <Settings user={user} onLoggedOut={() => setUser(null)} />
     default: return <Home user={user} />
   }

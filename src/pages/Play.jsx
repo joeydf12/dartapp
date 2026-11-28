@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { withServer, myTurn, canUndoOnline } from '../lib/online.js'
 import { api } from '../lib/api.js'
 import { loadActive, saveActive, clearActive, enqueue, dropFromOutbox, loadPrefs } from '../lib/store.js'
 import { replayGame, withInput, undo, toPayload, replaceInput, rematchOf, botMove, KINDS, playerName } from '../lib/model.js'
@@ -50,11 +51,61 @@ export default function Play({ user }) {
     enqueue(p.game, p.turns)
   }
 
+  // ── Online: beurten gaan via de server (met versie, zodat niets dubbel gaat) ──
+  const online = game?.config?.online || null
+  const remoteTurn = !!(online && view && !view.finished && view.current !== online.me)
+  const [syncing, setSyncing] = useState(false)
+  const gameRef = useRef(game); gameRef.current = game
+  const syncRef = useRef(false)
+  const pushOnline = async (next, before) => {
+    syncRef.current = true; setSyncing(true)
+    try {
+      const m = await api.onlineMove(online.id, before.online?.version ?? 0, next.inputs, replayGame(next).finished)
+      persist(withServer(next, m)); setErr('')
+    } catch (e) {
+      if (e.conflict) {
+        try { persist(withServer(before, await api.onlineState(online.id))) } catch { persist(before) }
+        setErr('De stand was intussen veranderd en is bijgewerkt. Voer je beurt opnieuw in.')
+      } else { persist(before); setErr(e.network ? 'Geen verbinding: je beurt is niet verstuurd. Probeer opnieuw.' : e.message) }
+    } finally { syncRef.current = false; setSyncing(false) }
+  }
+  // Stand van de tegenstander ophalen: vaak als die aan de beurt is, anders af en toe.
+  useEffect(() => {
+    if (!online || game.online?.status === 'cancelled') return
+    let alive = true
+    const tick = async () => {
+      if (syncRef.current || document.visibilityState !== 'visible') return
+      try {
+        const m = await api.onlineState(online.id)
+        if (alive && !syncRef.current && m.version !== gameRef.current.online?.version) persist(withServer(gameRef.current, m))
+      } catch { /* even geen verbinding: volgende keer */ }
+    }
+    tick()
+    const iv = setInterval(tick, remoteTurn ? 1500 : 5000)
+    return () => { alive = false; clearInterval(iv) }
+  }, [online?.id, remoteTurn, game?.online?.status])
+
   const apply = input => {
+    if (online) {
+      if (!myTurn(game, view)) { setErr('Wacht tot je tegenstander gegooid heeft.'); return false }
+      if (syncing) return false
+      let next
+      try { next = withInput(game, input) } catch (e) { setErr(e.message); return false }
+      setGame(next); pushOnline(next, game)
+      return true
+    }
     try { persist(withInput(game, input)); setErr(''); return true }
     catch (e) { setErr(e.message); return false }
   }
-  const undoLast = () => { setErr(''); persist({ ...undo(game), finishedAt: null }) }
+  const undoLast = () => {
+    setErr('')
+    if (online) {
+      if (!canUndoOnline(game)) { setErr('Terugnemen kan alleen je eigen laatste beurt, voordat je tegenstander gooit.'); return }
+      const next = { ...game, inputs: game.inputs.slice(0, -1), finishedAt: null }
+      setGame(next); pushOnline(next, game); return
+    }
+    persist({ ...undo(game), finishedAt: null })
+  }
   // Eerdere beurt corrigeren.
   const replace = (id, input) => {
     try { persist(replaceInput(game, id, input)); setErr(''); return true }
@@ -62,7 +113,7 @@ export default function Play({ user }) {
   }
   const rematch = () => { const g = rematchOf(game); setErr(''); setGame(g); saveActive(g); window.scrollTo(0, 0); document.querySelector('.screen.play')?.scrollTo?.(0, 0) }
   // Handmatig afronden (bijv. Score Training zonder vast aantal rondes).
-  const finish = () => { persist({ ...game, finishedAt: new Date().toISOString() }); clearActive(); go('/') }
+  const finish = () => { if (online) api.onlineLeave(online.id).catch(() => {}); persist({ ...game, finishedAt: new Date().toISOString() }); clearActive(); go('/') }
   const pickStarter = i => { const g = { ...game, config: { ...game.config, starter: i, bullOffDone: true } }; setGame(g); saveActive(g) }
 
   // Bot aan de beurt: na een korte pauze gooit hij.
@@ -81,6 +132,7 @@ export default function Play({ user }) {
 
   const done = () => { clearActive(); go('/') }
   const discard = async () => {
+    if (online) api.onlineLeave(online.id).catch(() => {})
     clearActive(); dropFromOutbox(game.id)
     try { await api.deleteGame(game.id) } catch { /* nog niet opgeslagen of geen verbinding */ }
     go('/')
@@ -89,9 +141,9 @@ export default function Play({ user }) {
   if (!game) return null
   if (!view) return <Screen title="Spel" back="/"><div className="err">Dit spel kan niet worden afgespeeld (ongeldige invoer). Je kunt het verwijderen.</div><button className="btn danger" onClick={discard}>Verwijderen</button></Screen>
 
-  const common = { game, view, apply, undoLast, replace, rematch, finish, err, setErr, user, done, discard, setGame: persist }
+  const common = { game, view, apply, undoLast, replace: online ? null : replace, rematch: online ? null : rematch, finish, err, setErr, user, done, discard, setGame: persist, online, remoteTurn, syncing }
   const others = view.players.filter(p => p.type !== 'me').map(p => playerName(p, user))
-  const title = `${KINDS[game.kind]?.short || game.kind}${others.length ? ` · ${others.length > 2 ? `${others.length + 1} spelers` : `vs ${others.join(', ')}`}` : ''}`
+  const title = `${online ? '🌐 ' : ''}${KINDS[game.kind]?.short || game.kind}${others.length ? ` · ${others.length > 2 ? `${others.length + 1} spelers` : `vs ${others.join(', ')}`}` : ''}`
   const Comp = SCREENS[game.kind]
 
   return (
@@ -107,6 +159,9 @@ export default function Play({ user }) {
             ? <div className="grid2" style={{ marginTop: 10 }}><button className="btn" onClick={() => setConfirmQuit(true)}>Annuleren</button><button className="btn danger" onClick={discard}>Ja, weggooien</button></div>
             : <button className="btn danger block" style={{ marginTop: 10 }} onClick={() => setConfirmQuit('discard')}>Stoppen en niet bewaren</button>}
         </Card>
+      )}
+      {online && game.online?.status === 'cancelled' && !view.finished && (
+        <div className="warnbox">Je tegenstander is gestopt. Je kunt het spel bewaren zoals het nu staat via ⋯.</div>
       )}
       {needBullOff ? <BullOff view={view} user={user} onPick={pickStarter} /> : Comp ? <Comp {...common} /> : <div className="err">Onbekend spel.</div>}
     </Screen>

@@ -4,12 +4,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act, cleanup, within } from '@testing-library/react'
 
 vi.mock('../lib/api.js', () => ({
-  api: { syncGame: vi.fn().mockResolvedValue({ ok: true }), deleteGame: vi.fn().mockResolvedValue(), getData: vi.fn() },
+  api: { syncGame: vi.fn().mockResolvedValue({ ok: true }), deleteGame: vi.fn().mockResolvedValue(), getData: vi.fn(),
+    onlineCreate: vi.fn(), onlineJoin: vi.fn(), onlineState: vi.fn(), onlineMove: vi.fn(), onlineLeave: vi.fn().mockResolvedValue() },
   getToken: () => 't', getUser: () => ({ displayName: 'Joey', username: 'joey' }), setSession: () => {}, clearSession: () => {},
 }))
 import { api } from '../lib/api.js'
 import Play from '../pages/Play.jsx'
 import Stats from '../pages/Stats.jsx'
+import Online from '../pages/Online.jsx'
 import { newGame, toPayload, withInput } from '../lib/model.js'
 import { saveActive, loadActive } from '../lib/store.js'
 
@@ -185,9 +187,46 @@ describe('statistieken', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Voortgang' }))
     expect(await screen.findByText('Per maand')).toBeTruthy()
     expect(screen.getByText('Laatste spellen')).toBeTruthy()
+    expect(screen.getByText('Vergelijk periodes')).toBeTruthy()
+    expect(screen.getByText(/Jaaroverzicht/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Records' }))
+    expect(screen.getByText(/Mijlpalen/)).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Scoren' }))
     expect(screen.getByText('10+')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Uitgooien' }))
     expect(screen.getByText('Per dubbel')).toBeTruthy()
+  })
+})
+
+describe('scherm: online', () => {
+  const match = o => ({ id: 'm1', code: 'ABC234', config: { startScore: 101, legs: 1, sets: 1, out: 'double', in: 'straight', doubleOut: true, starter: 0 }, inputs: [], version: 1, status: 'playing', hostName: 'Joey', guestName: 'Sam', ...o })
+  it('meedoen met een code start het spel; je kunt pas gooien als je aan de beurt bent', async () => {
+    api.onlineJoin.mockResolvedValue(match({ isHost: false }))
+    api.onlineState.mockResolvedValue(match({ isHost: false }))
+    render(<Online user={user} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Meedoen' }))
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'abc234' } })
+    await act(async () => { fireEvent.click(btn('Meedoen')) })
+    expect(api.onlineJoin).toHaveBeenCalledWith('ABC234')
+    expect(location.hash).toBe('#/play')
+    cleanup()
+    render(<Play user={user} />)
+    expect(screen.getByText(/Joey is aan de beurt/)).toBeTruthy()
+    // Host gooit 60: na het ophalen ben ik aan de beurt.
+    const host = { id: 'i1', at: 'x', mode: 'total', score: 60, dartsAtDouble: 0 }
+    api.onlineState.mockResolvedValue(match({ isHost: false, inputs: [host], version: 2 }))
+    await tick(1600)
+    expect(screen.queryByText(/is aan de beurt/)).toBeNull()
+    api.onlineMove.mockImplementation(async (id, v, inputs) => match({ isHost: false, inputs, version: v + 1 }))
+    await act(async () => { fireEvent.click(btn('26')) })
+    expect(api.onlineMove).toHaveBeenCalledWith('m1', 2, expect.any(Array), false)
+    expect(api.onlineMove.mock.calls[0][2].length).toBe(2)
+  })
+  it('wedstrijd maken toont de code', async () => {
+    api.onlineCreate.mockResolvedValue(match({ isHost: true, status: 'waiting', guestName: null }))
+    render(<Online user={user} />)
+    await act(async () => { fireEvent.click(btn('Maak code')) })
+    expect(screen.getByText('ABC234')).toBeTruthy()
+    expect(screen.getByText(/Wachten op je tegenstander/)).toBeTruthy()
   })
 })

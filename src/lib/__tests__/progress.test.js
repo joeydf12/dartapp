@@ -69,3 +69,43 @@ describe('gameStats (één spel)', () => {
     expect(engineTurn(turns[2], 'p').doubleTarget).toBe(20)
   })
 })
+
+import { levelForAvgExact, avgForLevel, botLevelOf } from '../bot.js'
+import { comparePeriods, milestones } from '../statsAgg.js'
+
+describe('bot met eigen gemiddelde', () => {
+  it('niveau en gemiddelde zijn elkaars omgekeerde', () => {
+    for (const a of [22, 30, 37, 45, 58, 73, 97]) expect(avgForLevel(levelForAvgExact(a))).toBeCloseTo(a, 5)
+    expect(botLevelOf({ botLevel: 7 })).toBe(7)
+    expect(botLevelOf({ botLevel: 7, botAvg: 40 })).toBeCloseTo(4, 5)
+  })
+  it('gooit rond het gekozen gemiddelde', () => {
+    const rnd = seeded(99)
+    const lvl = levelForAvgExact(37)
+    const legs = Array.from({ length: 200 }, () => playLeg(lvl, rnd))
+    const mean = legs.reduce((a, b) => a + b, 0) / legs.length
+    expect(Math.abs(mean - 37)).toBeLessThan(3)
+  })
+})
+
+describe('voortgang: periodes en mijlpalen', () => {
+  const day = 864e5, now = Date.parse('2026-11-28T12:00:00Z')
+  const game = (daysAgo, o) => ({ at: new Date(now - daysAgo * day).toISOString(), points: 300, darts: 30, chances: 2, checkouts: 1, doubleDarts: 4, doubleHits: 1, s100: 1, s180: 0, busts: 0, first9: 40, legDarts: 30, avg3: 30, highest: 100, highOut: 40, bestLeg: 30, bands: { 140: 0 }, ...o })
+  it('vergelijkt de laatste 30 dagen met de 30 daarvoor', () => {
+    const list = [game(40, { points: 300, darts: 30 }), game(5, { points: 400, darts: 30 })]
+    const c = comparePeriods(list, 30, now)
+    expect(c.cur.games).toBe(1); expect(c.prev.games).toBe(1)
+    expect(c.cur.avg3).toBeCloseTo(40); expect(c.prev.avg3).toBeCloseTo(30)
+  })
+  it('mijlpalen krijgen de datum van het eerste spel waarin het lukte', () => {
+    const list = [game(10, { highest: 60 }), game(5, { highest: 140, avg3: 41, bestLeg: 24 })]
+    const m = milestones(list)
+    const at = id => m.all.find(x => x.id === id).at
+    expect(at('t60')).toBe(list[0].at)
+    expect(at('t140')).toBe(list[1].at)
+    expect(at('t180')).toBeNull()
+    expect(at('avg40')).toBe(list[1].at)
+    expect(at('leg24')).toBe(list[1].at)
+    expect(m.next.find(x => x.group === 'Beurt').id).toBe('t180')
+  })
+})

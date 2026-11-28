@@ -10,7 +10,7 @@ import { replayCricket, CRICKET_NUMBERS, TACTICS_NUMBERS } from './games/cricket
 import { CLOCK_TARGETS } from './games/aroundClock.js'
 import { replayBobs } from './games/bobs27.js'
 import { replayTargets, replayRounds, replayScore, replayCheckout, replayHalveIt, replayKiller, HALVE_IT_STANDARD } from './games/training.js'
-import { botName, legacyLevel, botX01Turn, botCricketTurn, botTargetsTurn, botRoundsTurn, botKillerTurn } from './bot.js'
+import { botName, botLevelOf, legacyLevel, botX01Turn, botCricketTurn, botTargetsTurn, botRoundsTurn, botKillerTurn } from './bot.js'
 
 // ── Spellen ─────────────────────────────────────────────────────────────────
 // cat: 'match' | 'training' | 'party'. players: [min, max]. bot: bot mogelijk.
@@ -161,7 +161,7 @@ export function replayGame(g) {
   turns = turns.map(t => ({ ...t, side: t.side || sideOf(t.player) }))
   return {
     kind: g.kind, raw, players, turns, finished, winner, winnerSide: sideOf(winner), solo: players.length === 1,
-    current, currentSide: sideOf(current), currentBot: current != null && players[current]?.type === 'bot' ? (players[current].botLevel || 5) : null,
+    current, currentSide: sideOf(current), currentBot: current != null && players[current]?.type === 'bot' ? botLevelOf(players[current]) : null,
     summary,
   }
 }

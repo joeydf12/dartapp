@@ -10,11 +10,12 @@ export function useInputStyle() {
   return [style, set]
 }
 
-export function InputStyleToggle({ style, setStyle }) {
+export function InputStyleToggle({ style, setStyle, camera }) {
   return (
-    <div className="seg-toggle" role="group" aria-label="Invoer">
-      <button type="button" className={style === 'keys' ? 'on' : ''} onClick={() => setStyle('keys')} aria-pressed={style === 'keys'}>🔢 Knoppen</button>
+    <div className={`seg-toggle ${camera ? 'three' : ''}`} role="group" aria-label="Invoer">
+      <button type="button" className={style === 'keys' ? 'on' : ''} onClick={() => setStyle('keys')} aria-pressed={style === 'keys'}>🔢 {camera ? 'Knop' : 'Knoppen'}</button>
       <button type="button" className={style === 'board' ? 'on' : ''} onClick={() => setStyle('board')} aria-pressed={style === 'board'}>🎯 Bord</button>
+      {camera && <button type="button" className={style === 'camera' ? 'on' : ''} onClick={() => setStyle('camera')} aria-pressed={style === 'camera'} title="Scoren met de camera (beta)">📷 Cam</button>}
     </div>
   )
 }

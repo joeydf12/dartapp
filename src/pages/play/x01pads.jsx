@@ -9,6 +9,7 @@ import { savePrefs, loadPrefs } from '../../lib/store.js'
 import Dartboard from '../../components/Dartboard.jsx'
 import { InputStyleToggle, useInputStyle } from '../../components/DartInput.jsx'
 import VoiceButton from '../../components/VoiceButton.jsx'
+import CameraInput from '../../components/CameraInput.jsx'
 import { dartLabelShort } from './Shared.jsx'
 
 export const dLabel = n => (n === 25 ? 'Bull' : `D${n}`)
@@ -266,10 +267,18 @@ export function DartPad({ remaining, rules, onSubmit, disabled }) {
       <div className="dart-status">
         <div className="status small">{msg ? <span className="warn">{msg}</span> : <span className="muted">rest <b className="restnum">{rem}</b>{darts.length ? ` · nog ${dartsLeft} dart${dartsLeft > 1 ? 's' : ''}` : ''}</span>}</div>
         {singleDouble && <button type="button" className="routedart" onClick={() => add(info.route[0])} aria-label={`Gooi ${dartLabelShort(info.route[0])}`}>{dartLabelShort(info.route[0])}</button>}
-        <InputStyleToggle style={style} setStyle={setStyle} />
+        <InputStyleToggle style={style} setStyle={setStyle} camera />
       </div>
       {info && !singleDouble && <FinishInfo info={info} onDart={add} />}
-      {style === 'board' ? (
+      {style === 'camera' ? (
+        <>
+          <CameraInput onDart={add} disabled={disabled} dartsSoFar={darts.length} />
+          <div className="grid2">
+            <button className="key small miss" onClick={() => add({ m: 0, n: 0 })}>Mis</button>
+            <button className="key small" onClick={() => { setDarts(darts.slice(0, -1)); setMsg('') }} disabled={!darts.length}>⌫ dart</button>
+          </div>
+        </>
+      ) : style === 'board' ? (
         <>
           <div className="board-wrap"><Dartboard onHit={add} highlight={info?.route?.[0]} disabled={disabled} /></div>
           <div className="grid2">
