@@ -4,6 +4,7 @@ import { buildStats, profileSummary, fmt, fmtPct, PERIODS, compareKinds, heatCou
 import { bandLabel } from '../lib/darts/stats.js'
 import { KINDS, MODE_LABEL, CATS } from '../lib/model.js'
 import Dartboard from '../components/Dartboard.jsx'
+import { AimArea, DoubleAim } from '../components/DartAnalysis.jsx'
 import { Screen, Card, Stat, Chips, Tabs, dateNl, go } from '../components/ui.jsx'
 import { LineChart, BarChart, HBars, DoubleBoard } from '../components/charts.jsx'
 
@@ -301,7 +302,6 @@ function X01Finish({ st }) {
 function X01Darts({ st }) {
   const d = st.dartStats
   if (!d) return <Card><div className="empty">🎯<div>Kies bij een spel <b>per dart</b> invoeren. Dan zie je hier hoe vaak je single, dubbel, treble of mis gooit, en waar je darts landen.</div></div></Card>
-  const sc = d.scoring
   const counts = {}
   for (const x of d.segments) { if (x.s) counts[`1-${x.n}`] = x.s; if (x.d) counts[`2-${x.n}`] = x.d; if (x.t) counts[`3-${x.n}`] = x.t }
   return (
@@ -322,14 +322,20 @@ function X01Darts({ st }) {
           <HBars max={d.total} rows={[['Single', d.singles], ['Dubbel', d.doubles], ['Treble', d.trebles], ['Mis', d.miss]].map(([l, v]) => ({ label: l, value: v, text: `${fmtPct((v / d.total) * 100)}` }))} />
         </div>
       </Card>
-      {sc.darts > 0 && (
-        <Card title="Scoren (rest boven 170)">
-          <div className="stats-grid">
-            <Stat accent label="in het 20-vak" value={fmtPct((sc.in20 / sc.darts) * 100)} />
-            <Stat label="T20 geraakt" value={fmtPct((sc.t20 / sc.darts) * 100)} />
-            <Stat label="in 1 of 5" value={fmtPct((sc.neighbours / sc.darts) * 100)} />
+      {st.aim?.scoring.darts > 0 && (
+        <Card title="Scoren (rest boven 170)" right={<span className="muted small">{st.aim.scoring.darts} darts</span>}>
+          <AimArea x={st.aim.scoring.a20} total={st.aim.scoring.darts} />
+          <AimArea x={st.aim.scoring.a19} total={st.aim.scoring.darts} />
+          <div className="detail" style={{ paddingBottom: 0 }}>
+            {st.aim.byPos.map(p => <div key={p.pos}><b>{fmt(p.avg)}</b><span>{p.pos}e dart gem.</span></div>)}
           </div>
-          <div className="muted small" style={{ marginTop: 8 }}>Als je nog niet kunt uitgooien mik je meestal op T20. Veel darts in 1 of 5? Dan trek je links of rechts weg.</div>
+          <div className="muted small" style={{ marginTop: 8 }}>Links en rechts staan de buurvakken. Veel darts in 1 of 5? Dan trek je weg van de 20. Zakt je 3e dart in? Let op je ritme.</div>
+        </Card>
+      )}
+      {st.aim?.doubleAim.attempted > 0 && (
+        <Card title="Gemiste dubbels: waar landden ze" right={<span className="muted small">{st.aim.doubleAim.hit}/{st.aim.doubleAim.attempted} raak</span>}>
+          <DoubleAim aim={st.aim.doubleAim} />
+          <div className="muted small" style={{ marginTop: 6 }}>Telt elke dart die je gooide terwijl je op een dubbel stond. Binnen = single van hetzelfde nummer, buiten = naast het bord, ander nummer = links/rechts weggetrokken.</div>
         </Card>
       )}
       <Card title="Meest geraakte vakken">

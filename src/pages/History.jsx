@@ -5,7 +5,8 @@ import { loadActive, clearActive, dropFromOutbox } from '../lib/store.js'
 import { useData } from '../lib/data.js'
 import { Screen, Card, dateNl, timeNl, Chips } from '../components/ui.jsx'
 import GameStats from '../components/GameStats.jsx'
-import { gameStats, outModeOf } from '../lib/statsAgg.js'
+import { gameStats, outModeOf, dartBreakdown, dartName } from '../lib/statsAgg.js'
+import DartAnalysis from '../components/DartAnalysis.jsx'
 
 const label = g => {
   const s = g.summary || {}
@@ -41,6 +42,8 @@ function Detail({ g, turns, user }) {
   const pts = mine.reduce((a, t) => a + t.score, 0)
   const best = mine.reduce((a, t) => Math.max(a, t.isBust ? 0 : t.score), 0)
   const [review, setReview] = useState(false)
+  const [board, setBoard] = useState(false)
+  const hasDarts = turns.some(t => Array.isArray(t.darts) && t.darts.length)
   const ordered = useMemo(() => [...turns].sort((a, b) => a.seq - b.seq), [turns])
   const x01 = useMemo(() => (g.kind === 'x01' ? players.map((_, i) => gameStats(ordered.filter(t => playerIdx(t) === i), outModeOf(g))) : null), [g, ordered])
   const items = [['beurten', mine.length], ['darts', darts], ['punten', pts], ['hoogste', best || '–']]
@@ -69,6 +72,8 @@ function Detail({ g, turns, user }) {
         </div>
       )}
       {review && legs.map(l => <LegReview key={l} leg={l} turns={turns.filter(t => t.legNumber === l)} names={names} />)}
+      {hasDarts && <button className="btn ghost small block" onClick={() => setBoard(b => !b)}>{board ? 'Verberg bord' : '🎯 Waar gooide ik? (bord, dubbels, per beurt)'}</button>}
+      {board && <MatchBoard turns={ordered} names={names} meIdx={meIdx} legs={legs} />}
     </>
   )
 }
@@ -92,10 +97,39 @@ function LegReview({ leg, turns, names }) {
         <table className="vs review-table">
           <thead><tr><th>#</th>{names.map((nm, i) => <th key={i}>{nm}</th>)}</tr></thead>
           <tbody>{rounds.map((r, i) => (
-            <tr key={i}><th>{i + 1}</th>{r.map((t, p) => <td key={p}>{t ? <><b className={t.isBust ? 'warn' : t.isCheckout ? 'good' : ''}>{t.isBust ? 'bust' : t.score}</b><span className="muted small"> {t.remainingAfter}</span></> : ''}</td>)}</tr>
+            <tr key={i}><th>{i + 1}</th>{r.map((t, p) => <td key={p}>{t ? <><b className={t.isBust ? 'warn' : t.isCheckout ? 'good' : ''}>{t.isBust ? 'bust' : t.score}</b><span className="muted small"> {t.remainingAfter}</span>{t.darts?.length ? <span className="rv-darts">{t.darts.map(dartName).join(' ')}</span> : null}</> : ''}</td>)}</tr>
           ))}</tbody>
         </table>
       </div>
+    </div>
+  )
+}
+
+// Eén wedstrijd: bord met waar de darts landden, per speler en per leg, en
+// alle beurten met de losse darts.
+function MatchBoard({ turns, names, meIdx, legs }) {
+  const withDarts = names.map((_, i) => turns.some(t => playerIdx(t) === i && t.darts?.length))
+  const [p, setP] = useState(withDarts[meIdx] ? meIdx : withDarts.findIndex(Boolean))
+  const [leg, setLeg] = useState('all')
+  const own = turns.filter(t => playerIdx(t) === p && (leg === 'all' || t.legNumber === leg))
+  const a = useMemo(() => dartBreakdown(own), [turns, p, leg])
+  const pOpts = names.map((nm, i) => ({ value: i, label: nm })).filter((_, i) => withDarts[i])
+  return (
+    <div className="match-board">
+      {pOpts.length > 1 && <Chips small value={p} onChange={setP} options={pOpts} label="Speler" />}
+      {legs.length > 1 && <Chips small value={leg} onChange={setLeg} options={[{ value: 'all', label: 'Hele wedstrijd' }, ...legs.map(l => ({ value: l, label: `Leg ${l}` }))]} label="Leg" />}
+      <DartAnalysis a={a} compact />
+      <div className="gs-sub">Alle beurten</div>
+      <div className="turn-list">
+        {own.map(t => (
+          <div key={t.seq} className="turn-line">
+            <span className="muted small">{legs.length > 1 && leg === 'all' ? `L${t.legNumber} · ` : ''}{t.remainingBefore ?? ''}</span>
+            <span className="turn-darts">{t.darts?.length ? t.darts.map((d, i) => <span key={i} className={`ts ${d.doubleHit ? 'out' : d.doubleTarget != null ? 'dbl-try' : d.m === 3 ? 'high' : ''}`}>{dartName(d)}</span>) : <span className="muted small">totaal ingevoerd</span>}</span>
+            <b className={t.isBust ? 'warn' : t.isCheckout ? 'good' : ''}>{t.isBust ? 'bust' : t.score}</b>
+          </div>
+        ))}
+      </div>
+      <div className="muted small">Oranje = dart op een dubbel die mis ging, groen = uitgegooid.</div>
     </div>
   )
 }

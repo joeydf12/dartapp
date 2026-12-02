@@ -321,7 +321,7 @@ function x01Stats(games, mine) {
     extra: { byDarts, dartsPerCheckout: outs.length ? doubleDarts / outs.length : null, after9: mean(after9), after9n: after9.length, visit, perStart },
     checkout: { doubleDarts, doubleHits, dartPct: pct(doubleHits, doubleDarts), chances: chances.length, turnPct: pct(s.checkouts, chances.length), byRange, top: topCheckouts },
     legs: { won: wonLegs.length, played: legs.size, avgDarts: mean(legDarts), best: records.bestLeg, worst: legDarts.length ? Math.max(...legDarts) : null, dist: legDist },
-    perGame, records, form, exact, buckets, topScores, dartStats, bands: SCORE_BANDS, progress,
+    perGame, records, form, exact, buckets, topScores, dartStats, aim: dartStats ? dartBreakdown(mine) : null, bands: SCORE_BANDS, progress,
     restList, years, review: y => yearReview(perGame, mine, y), compare: days => comparePeriods(perGame, days), milestones: milestones(perGame),
     doubleList: Object.entries(s.doubles).map(([d, o]) => ({ target: Number(d), ...o, missed: o.attempted - o.hit, pct: pct(o.hit, o.attempted) })).sort((a, b) => b.attempted - a.attempted),
     countExact: n => exact[n] || 0,
@@ -466,3 +466,72 @@ export function profileSummary(data) {
 export { isOnDouble }
 export const fmt = (n, d = 1) => (n == null || Number.isNaN(n) ? '–' : Number(n).toFixed(d))
 export const fmtPct = n => (n == null || Number.isNaN(n) ? '–' : `${Number(n).toFixed(0)}%`)
+
+// ── Waar gingen je darts heen (per dart ingevoerd) ──────────────────────────
+// Werkt op beurten van één speler (één spel of alle spellen). Alleen beurten
+// waarvan de losse darts bekend zijn tellen mee.
+//  • counts: per vak ('m-n') → aantal, voor de heatmap
+//  • scoring: darts terwijl de rest > 170 was (je mikt dan bijna altijd T20/T19)
+//  • doubleAim: elke dart terwijl je op een dubbel stond, en waar hij landde:
+//    raak, binnen (single van hetzelfde nummer), buiten (mis/buiten het bord),
+//    ernaast (ander nummer). Per dubbel en in totaal.
+//  • byPos: gemiddelde punten van de 1e, 2e en 3e dart in een scoorbeurt
+const NEIGHBOURS = (() => {
+  const o = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5]
+  return Object.fromEntries(o.map((n, i) => [n, [o[(i + 19) % 20], o[(i + 1) % 20]]]))
+})()
+export const neighboursOf = n => NEIGHBOURS[n] || []
+
+export function dartBreakdown(turns) {
+  const withDarts = turns.filter(t => Array.isArray(t.darts) && t.darts.length)
+  const darts = withDarts.flatMap(t => {
+    let rem = t.remainingBefore ?? null
+    return t.darts.map((d, i) => {
+      const r = d.remainingBefore ?? rem
+      rem = r == null ? null : r - (d.points ?? dartValue(d))
+      return { ...d, pos: i, rem: r }
+    })
+  })
+  if (!darts.length) return null
+  const counts = {}
+  for (const d of darts) if (d.m > 0) { const k = `${d.m}-${d.n}`; counts[k] = (counts[k] || 0) + 1 }
+  const count = f => darts.filter(f).length
+
+  // Scoren: rest boven 170 (alleen X01; andere spellen hebben geen rest).
+  const scoring = darts.filter(d => d.rem != null && d.rem > 170)
+  const area = n => {
+    const [a, b] = neighboursOf(n)
+    const inN = scoring.filter(d => d.n === n && d.m > 0).length
+    return { n, in: inN, t: scoring.filter(d => d.n === n && d.m === 3).length, s: scoring.filter(d => d.n === n && d.m === 1).length, left: scoring.filter(d => d.n === a && d.m > 0).length, right: scoring.filter(d => d.n === b && d.m > 0).length, nb: [a, b] }
+  }
+
+  // Op de dubbel.
+  const aim = { attempted: 0, hit: 0, inside: 0, outside: 0, wide: 0, per: {} }
+  for (const d of darts) {
+    if (d.doubleTarget == null) continue
+    const tg = d.doubleTarget
+    const o = aim.per[tg] ||= { target: tg, attempted: 0, hit: 0, inside: 0, outside: 0, wide: 0, landed: {} }
+    aim.attempted++; o.attempted++
+    const where = d.doubleHit ? 'hit' : d.m === 0 ? 'outside' : d.n === tg && d.m !== 2 ? 'inside' : 'wide'
+    aim[where]++; o[where]++
+    if (!d.doubleHit) { const l = d.m === 0 ? 'Mis' : dartName(d); o.landed[l] = (o.landed[l] || 0) + 1 }
+  }
+  const perDouble = Object.values(aim.per).map(o => ({ ...o, pct: pct(o.hit, o.attempted), landed: Object.entries(o.landed).sort((a, b) => b[1] - a[1]) })).sort((a, b) => b.attempted - a.attempted)
+
+  // 1e/2e/3e dart in een gewone scoorbeurt (rest > 170 aan het begin).
+  const byPos = [0, 1, 2].map(i => {
+    const ds = withDarts.filter(t => !t.isBust && t.remainingBefore != null && t.remainingBefore > 170 && t.darts[i]).map(t => t.darts[i])
+    return { pos: i + 1, n: ds.length, avg: ds.length ? sum(ds, d => d.points ?? dartValue(d)) / ds.length : null }
+  })
+
+  return {
+    total: darts.length, turns: withDarts.length, counts,
+    miss: count(d => d.m === 0), singles: count(d => d.m === 1), doubles: count(d => d.m === 2), trebles: count(d => d.m === 3),
+    bulls: count(d => d.n === 25 && d.m === 2), outerBulls: count(d => d.n === 25 && d.m === 1),
+    scoring: { darts: scoring.length, a20: area(20), a19: area(19), trebles: scoring.filter(d => d.m === 3).length },
+    doubleAim: { ...aim, per: undefined, list: perDouble },
+    byPos,
+  }
+}
+const dartValue = d => (d.m === 0 ? 0 : d.n === 25 ? (d.m === 2 ? 50 : 25) : d.n * d.m)
+export const dartName = d => (d.m === 0 ? 'Mis' : d.n === 25 ? (d.m === 2 ? 'Bull' : '25') : `${['', 'S', 'D', 'T'][d.m]}${d.n}`)

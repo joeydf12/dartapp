@@ -63,3 +63,29 @@ describe('statistieken', () => {
     expect(s.overview.games).toBe(1)
   })
 })
+
+import { dartBreakdown } from '../statsAgg.js'
+describe('waar gingen de darts heen', () => {
+  const g = x01([
+    { mode: 'darts', darts: [T(3, 20), T(1, 1), T(0, 0)] },   // 101 → 40 (op D20)
+    { mode: 'darts', darts: [T(1, 20), T(0, 0), T(2, 10)] },
+  ])
+  const data = asData([g])
+  const a = dartBreakdown(data.turns.filter(t => t.side === 'me'))
+  it('dubbel-darts: raak, binnen, buiten', () => {
+    // mis op 40 (D20), S20 op 40 (binnen), mis op 20 (D10), D10 raak
+    expect(a.doubleAim.attempted).toBe(4)
+    expect(a.doubleAim.hit).toBe(1)
+    expect(a.doubleAim.inside).toBe(1)
+    expect(a.doubleAim.outside).toBe(2)
+    const d20 = a.doubleAim.list.find(o => o.target === 20)
+    expect(d20.attempted).toBe(2)
+    expect(Object.fromEntries(d20.landed)).toEqual({ S20: 1, Mis: 1 })
+  })
+  it('heatmap-tellingen', () => {
+    expect(a.total).toBe(6)
+    expect(a.counts['3-20']).toBe(1)
+    expect(a.counts['2-10']).toBe(1)
+    expect(a.miss).toBe(2)
+  })
+})

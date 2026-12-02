@@ -512,10 +512,36 @@ td.dbl-cell .dbl-list { justify-content:center; }
 .seg-toggle.three { grid-template-columns:repeat(3,1fr); }
 .camera { display:flex; flex-direction:column; gap:6px; }
 .cam-off { display:flex; flex-direction:column; gap:8px; }
-.cam-box { position:relative; border-radius:12px; overflow:hidden; background:#000; border:1px solid var(--line); aspect-ratio:4 / 3; max-height:38svh; }
-.cam-box video { width:100%; height:100%; object-fit:fill; display:block; }
+.cam-box { --ar:1.333; --cam-h:38svh; position:relative; border-radius:12px; overflow:hidden; background:#000; border:1px solid var(--line);
+  aspect-ratio:var(--ar); width:min(100%, calc(var(--cam-h) * var(--ar))); margin-inline:auto; touch-action:manipulation; }
+.cam-box.big { --cam-h:68svh; }
+.cam-box.portrait:not(.big) { --cam-h:46svh; }
+/* Het kader heeft precies de verhouding van het camerabeeld: niets uitgerekt, tikpunten kloppen. */
+.cam-box video { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; display:block; }
+.cam-zoom { display:flex; align-items:center; gap:8px; }
+.cam-zoom input { flex:1; }
 .cam-overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 .cal-pt { fill:var(--orange); stroke:#fff; stroke-width:.4; }
 .tip-pt { fill:none; stroke:#22c55e; stroke-width:.8; }
 .cam-hint { position:absolute; left:6px; right:6px; bottom:6px; background:rgba(11,17,32,.85); border-radius:10px; padding:6px 8px; font-size:.82rem; text-align:center; }
 .cam-bar { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+
+/* ── Waar gooide ik (bord per wedstrijd / per dart) ── */
+.dart-analysis { display:flex; flex-direction:column; }
+.match-board { display:flex; flex-direction:column; gap:8px; padding:4px 0 12px; }
+.aim-area { margin:4px 0; }
+.aim-row { display:grid; grid-template-columns:1fr 2fr 1fr; gap:6px; align-items:stretch; }
+.aim-row > span { display:flex; flex-direction:column; align-items:center; justify-content:center; background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:6px 4px; text-align:center; }
+.aim-row b { font-size:1.1rem; font-variant-numeric:tabular-nums; }
+.aim-row small { color:var(--muted); font-size:.72rem; }
+.aim-row em { font-style:normal; color:var(--muted); font-size:.72rem; }
+.aim-mid { border-color:color-mix(in srgb, var(--series) 50%, var(--line)) !important; }
+.dbl-aim { display:flex; flex-direction:column; gap:4px; margin-top:8px; }
+.dbl-aim-row { display:grid; grid-template-columns:44px 40px 1fr; gap:6px; align-items:center; }
+.dbl-landed { display:flex; flex-wrap:wrap; gap:4px; }
+.turn-list { display:flex; flex-direction:column; gap:3px; max-height:320px; overflow-y:auto; }
+.turn-line { display:grid; grid-template-columns:64px 1fr 44px; gap:6px; align-items:center; }
+.turn-line > b { text-align:right; font-variant-numeric:tabular-nums; }
+.turn-darts { display:flex; gap:4px; flex-wrap:wrap; }
+.ts.dbl-try { background:#3b2a0b; color:#fde68a; }
+.rv-darts { display:block; font-size:.68rem; color:var(--muted); white-space:nowrap; }

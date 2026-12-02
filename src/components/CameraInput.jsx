@@ -41,6 +41,18 @@ function runLoop(cameraAt) {
   }, 110)
 }
 
+// Verhouding breedte/hoogte van het echte camerabeeld (staand op een telefoon ≈ 0,56).
+function videoRatio() {
+  const v = cam.video
+  return v?.videoWidth && v?.videoHeight ? v.videoWidth / v.videoHeight : null
+}
+function zoomInfo() {
+  const t = cam.stream?.getVideoTracks?.()[0]
+  const c = t?.getCapabilities?.()
+  if (!c?.zoom || !(c.zoom.max > c.zoom.min)) return null
+  return { min: c.zoom.min, max: c.zoom.max, step: c.zoom.step || 0.1, value: t.getSettings?.().zoom ?? c.zoom.min }
+}
+
 export default function CameraInput({ onDart, disabled, dartsSoFar }) {
   const prefs = loadPrefs()
   const [cal, setCal] = useState(prefs.camCalib || null) // { pts: [[x,y]×4] (0..1), at }
@@ -50,6 +62,9 @@ export default function CameraInput({ onDart, disabled, dartsSoFar }) {
   const [on, setOn] = useState(!!cam.stream)
   const [msg, setMsg] = useState('')
   const [last, setLast] = useState(cam.last)
+  const [ratio, setRatio] = useState(videoRatio())
+  const [big, setBig] = useState(!!prefs.camBig)
+  const [zoom, setZoom] = useState(null) // { min, max, step, value } als de camera zoom ondersteunt
   const box = useRef(null)
   const calc = cal ? calibrate(cal.pts) : null
   const ref = useRef({}); ref.current = { onDart, disabled, dartsSoFar, calc }
@@ -61,9 +76,16 @@ export default function CameraInput({ onDart, disabled, dartsSoFar }) {
     return () => { cam.stopTimer = setTimeout(stopCamera, 1500) }
   }, [])
 
-  // Video in het kader hangen.
+  // Video in het kader hangen, en het kader dezelfde verhouding geven als het
+  // camerabeeld (anders wordt het beeld uitgerekt en kloppen de tikpunten niet).
   useEffect(() => {
-    if (on && box.current && cam.video && cam.video.parentNode !== box.current) box.current.prepend(cam.video)
+    if (!on || !cam.video) return
+    if (box.current && cam.video.parentNode !== box.current) box.current.prepend(cam.video)
+    const v = cam.video
+    const upd = () => { const r = videoRatio(); if (r) setRatio(r) }
+    upd(); setZoom(zoomInfo())
+    v.addEventListener('loadedmetadata', upd); v.addEventListener('resize', upd)
+    return () => { v.removeEventListener('loadedmetadata', upd); v.removeEventListener('resize', upd) }
   }, [on])
 
   // Meldingen van de detector.
@@ -103,6 +125,13 @@ export default function CameraInput({ onDart, disabled, dartsSoFar }) {
     setMsg('Gekalibreerd. Gooi maar.')
   }
   function resetBoard() { cam.expectClear = false; cam.detected = 0; if (cam.detector) cam.detector = createDetector({ w: W, h: cam.h, cameraAt: at }); setMsg('Bord vastgelegd als leeg.') }
+  function toggleBig() { const nb = !big; setBig(nb); savePrefs({ camBig: nb }) }
+  async function setZoomTo(value) {
+    const t = cam.stream?.getVideoTracks?.()[0]
+    setZoom(z => ({ ...z, value }))
+    try { await t?.applyConstraints({ advanced: [{ zoom: value }] }) } catch { /* niet ondersteund */ }
+    if (cal) setMsg('Zoom veranderd: kalibreer opnieuw.')
+  }
   function setSide(s) { setAt(s); if (cal) { const c = { ...cal, at: s }; setCal(c); savePrefs({ camCalib: c }) } cam.detector?.setCamera(s) }
 
   const shown = calStep != null ? pts : cal?.pts || []
@@ -115,7 +144,7 @@ export default function CameraInput({ onDart, disabled, dartsSoFar }) {
         </div>
       ) : (
         <>
-          <div className="cam-box" ref={box} onClick={tap}>
+          <div className={`cam-box ${big ? 'big' : ''} ${ratio && ratio < 1 ? 'portrait' : ''}`} ref={box} onClick={tap} style={{ '--ar': ratio || 4 / 3 }}>
             <svg className="cam-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
               {shown.map((p, i) => <circle key={i} cx={p[0] * 100} cy={p[1] * 100} r="1.6" className="cal-pt" />)}
               {last && calStep == null && <circle cx={last.x * 100} cy={last.y * 100} r="2" className="tip-pt" />}
@@ -125,10 +154,18 @@ export default function CameraInput({ onDart, disabled, dartsSoFar }) {
           <div className="cam-bar">
             <span className={`small ${msg ? '' : 'muted'}`}>{msg || (cam.expectClear ? 'Haal je darts uit het bord…' : disabled ? 'Wachten…' : cal ? 'Klaar: gooi een dart' : 'Nog niet gekalibreerd')}</span>
             <span className="row">
+              <button className="btn ghost tiny" onClick={toggleBig} title="Camerabeeld groter of kleiner">{big ? '↙ Klein' : '↗ Groot'}</button>
               <button className="btn ghost tiny" onClick={resetBoard} title="Leg het huidige beeld vast als leeg bord">Bord leeg</button>
               <button className="btn ghost tiny" onClick={() => { setPts([]); setCalStep(0) }}>Kalibreren</button>
             </span>
           </div>
+          {zoom && (
+            <label className="cam-zoom small">
+              <span className="muted">Zoom</span>
+              <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value} onChange={e => setZoomTo(Number(e.target.value))} />
+              <span className="muted">{Number(zoom.value).toFixed(1)}×</span>
+            </label>
+          )}
           {calStep != null && (
             <div className="chips small" role="group" aria-label="Waar staat de camera">
               <span className="muted small">Camera staat</span>
