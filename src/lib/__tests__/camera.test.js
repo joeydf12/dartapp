@@ -39,14 +39,15 @@ describe('camera: herkennen', () => {
     for (const [x0, y0, len] of darts) for (let k = 0; k < len; k++) for (let dx = 0; dx < 2; dx++) g[(y0 + k) * W + x0 + dx] = 220
     return g
   }
-  it('grootste vlek en de punt (camera onder: bovenkant)', () => {
+  it('grootste vlek en de punt (camera onder: flights steken omhoog uit, punt is de onderkant)', () => {
     const g = frame([[30, 20, 10]])
     const mask = g.map(v => (v > 100 ? 1 : 0))
     const blob = largestBlob(mask, W, H)
     expect(blob.length).toBe(20)
     const [x, y] = tipOf(blob, 'below')
-    expect(y).toBe(20); expect(x).toBeGreaterThanOrEqual(30)
-    expect(tipOf(blob, 'above')[1]).toBe(29)
+    expect(y).toBe(29.5); expect(x).toBeGreaterThanOrEqual(30)
+    expect(tipOf(blob, 'above')[1]).toBe(20.5)
+    expect(tipOf(blob, [0.2, 1])[1]).toBe(20.5) // richting als vector
   })
   it('een nieuwe dart wordt gemeld zodra het beeld weer stilstaat', () => {
     const d = createDetector({ w: W, h: H, stillFrames: 2 })
@@ -54,7 +55,7 @@ describe('camera: herkennen', () => {
     expect(d.frame(frame([[30, 20, 10]]))).toBeNull() // beweging
     expect(d.frame(frame([[30, 20, 10]]))).toBeNull() // stil 1
     const ev = d.frame(frame([[30, 20, 10]]))         // stil 2 → dart
-    expect(ev.event).toBe('dart'); expect(ev.tip[1]).toBe(20)
+    expect(ev.event).toBe('dart'); expect(ev.tip[1]).toBe(29.5)
     // Tweede dart ernaast: alleen de nieuwe telt.
     d.frame(frame([[30, 20, 10], [50, 30, 8]])); d.frame(frame([[30, 20, 10], [50, 30, 8]]))
     const ev2 = d.frame(frame([[30, 20, 10], [50, 30, 8]]))

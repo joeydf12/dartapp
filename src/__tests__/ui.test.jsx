@@ -195,6 +195,10 @@ describe('statistieken', () => {
     expect(screen.getByText('10+')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Uitgooien' }))
     expect(screen.getByText('Per dubbel')).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Inzicht' }))
+    expect(screen.getByText('Tips uit je eigen cijfers')).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Per dart' }))
+    expect(screen.getByText(/Gemiste dubbels: waar landden ze/)).toBeTruthy()
   })
 })
 

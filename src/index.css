@@ -518,6 +518,8 @@ td.dbl-cell .dbl-list { justify-content:center; }
 .cam-box.portrait:not(.big) { --cam-h:46svh; }
 /* Het kader heeft precies de verhouding van het camerabeeld: niets uitgerekt, tikpunten kloppen. */
 .cam-box video { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; display:block; }
+.cam-wire polyline { fill:none; stroke:#facc15; stroke-width:1.2; vector-effect:non-scaling-stroke; opacity:.75; }
+.cam-box.calibrating { touch-action:none; }
 .cam-zoom { display:flex; align-items:center; gap:8px; }
 .cam-zoom input { flex:1; }
 .cam-overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
@@ -545,3 +547,5 @@ td.dbl-cell .dbl-list { justify-content:center; }
 .turn-darts { display:flex; gap:4px; flex-wrap:wrap; }
 .ts.dbl-try { background:#3b2a0b; color:#fde68a; }
 .rv-darts { display:block; font-size:.68rem; color:var(--muted); white-space:nowrap; }
+.tips { margin:0; padding-left:18px; display:flex; flex-direction:column; gap:8px; }
+.tips li { line-height:1.4; }

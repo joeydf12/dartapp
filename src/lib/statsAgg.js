@@ -73,7 +73,8 @@ export function buildStats(data, filter = {}) {
   if (['checkout121', 'checkout170', 'catch40', 'random_checkout'].includes(kind)) return { ...base, empty: !games.some(g => g.summary?.list?.length), co: checkoutStats(games) }
   if (kind === 'halve_it') return { ...base, halve: halveStats(games, mine) }
   if (kind === 'killer') return { ...base, empty: !games.length, killer: { games: games.length } }
-  return { ...base, ...x01Stats(games, mine) }
+  const x = x01Stats(games, mine)
+  return { ...base, ...x, insight: x.stats ? x01Insights(games, turns, x) : null }
 }
 
 // ── X01 ─────────────────────────────────────────────────────────────────────
@@ -535,3 +536,106 @@ export function dartBreakdown(turns) {
 }
 const dartValue = d => (d.m === 0 ? 0 : d.n === 25 ? (d.m === 2 ? 50 : 25) : d.n * d.m)
 export const dartName = d => (d.m === 0 ? 'Mis' : d.n === 25 ? (d.m === 2 ? 'Bull' : '25') : `${['', 'S', 'D', 'T'][d.m]}${d.n}`)
+
+// ── Inzicht: hold/break, druk, constantheid, opwarmen, tips ─────────────────
+// Gebruikt ook de beurten van de tegenstander(s) in dezelfde legs.
+const std = arr => { if (arr.length < 2) return null; const m = mean(arr); return Math.sqrt(arr.reduce((a, x) => a + (x - m) ** 2, 0) / (arr.length - 1)) }
+const PARTS = [['Ochtend', 6, 12], ['Middag', 12, 18], ['Avond', 18, 24], ['Nacht', 0, 6]]
+export function x01Insights(games, turns, x) {
+  const gameById = new Map(games.map(g => [g.id, g]))
+  const legs = new Map()
+  for (const t of turns) {
+    const k = `${t.gameId}|${t.legNumber}`
+    if (!legs.has(k)) legs.set(k, [])
+    legs.get(k).push(t)
+  }
+  // Hold/break: wie begon de leg, en wie gooide hem uit.
+  const hb = { held: 0, holdLegs: 0, broke: 0, breakLegs: 0 }
+  // Druk: jouw beurten terwijl een tegenstander op een uitgooi stond, tegenover de rest.
+  const pressure = { pts: 0, darts: 0, n: 0, outChances: 0, outs: 0 }
+  const calm = { pts: 0, darts: 0, n: 0, outChances: 0, outs: 0 }
+  const leftOn = [] // jouw rest toen een tegenstander de leg uitgooide
+  for (const [k, list] of legs) {
+    const g = gameById.get(list[0].gameId)
+    const dOut = !g || outModeOf(g) === 'double'
+    const ordered = [...list].sort((a, b) => a.seq - b.seq)
+    const hasOpp = ordered.some(t => t.side !== 'me')
+    const winner = ordered.find(t => t.isCheckout)
+    if (hasOpp && winner) {
+      const iStarted = ordered[0].side === 'me'
+      if (iStarted) { hb.holdLegs++; if (winner.side === 'me') hb.held++ } else { hb.breakLegs++; if (winner.side === 'me') hb.broke++ }
+      if (winner.side !== 'me') { const mineL = ordered.filter(t => t.side === 'me'); const last = mineL[mineL.length - 1]; if (last && last.remainingAfter != null) leftOn.push(last.remainingAfter) }
+    }
+    if (!hasOpp) continue
+    const oppRest = new Map() // speler → rest
+    for (const t of ordered) {
+      const who = t.side === 'me' ? 'me' : `${t.side}|${t.input?.p ?? ''}`
+      if (who === 'me') {
+        const onFinish = [...oppRest.values()].some(r => r != null && r <= 170 && canCheckout(r, dOut))
+        const b = onFinish ? pressure : calm
+        b.pts += t.score; b.darts += t.dartsThrown; b.n++
+        if (t.remainingBefore != null && t.remainingBefore <= 170 && canCheckout(t.remainingBefore, dOut)) { b.outChances++; if (t.isCheckout) b.outs++ }
+      } else oppRest.set(who, t.remainingAfter)
+    }
+  }
+  const mine = turns.filter(t => t.side === 'me')
+  // Constantheid: alleen scoorbeurten (rest > 170 aan het begin), geen busts.
+  const scoring = mine.filter(t => !t.isBust && t.remainingBefore != null && t.remainingBefore > 170 && t.dartsThrown === 3).map(t => t.score)
+  const gameAvgs = x.perGame.map(p => p.avg3).filter(v => v != null)
+  // Rest achterlaten: beurten die op ≤ 170 begonnen en niet uitgingen → bleef je op een dubbel staan?
+  const setups = mine.filter(t => !t.isCheckout && !t.isBust && t.remainingBefore != null && t.remainingBefore <= 170 && t.remainingAfter != null && t.remainingAfter > 0)
+  const goodLeave = setups.filter(t => isOnDouble(t.remainingAfter)).length
+  // Busts per rest
+  const bustRest = {}
+  for (const t of mine.filter(t => t.isBust && t.remainingBefore != null)) bustRest[t.remainingBefore] = (bustRest[t.remainingBefore] || 0) + 1
+  // Opwarmen: eerste spel van de dag tegenover de spellen daarna.
+  const byDay = new Map()
+  for (const p of x.perGame) { const d = new Date(p.at).toDateString(); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(p) }
+  const firstOfDay = [], later = []
+  for (const list of byDay.values()) list.forEach((p, i) => (i === 0 ? firstOfDay : later).push(p))
+  const wavg = list => avg3(sum(list, p => p.points), sum(list, p => p.darts))
+  const parts = PARTS.map(([label, a, b]) => { const l = x.perGame.filter(p => { const h = new Date(p.at).getHours(); return h >= a && h < b }); return { label, games: l.length, avg: wavg(l) } }).filter(p => p.games)
+  const res = {
+    holdBreak: hb.holdLegs + hb.breakLegs ? { ...hb, holdPct: pct(hb.held, hb.holdLegs), breakPct: pct(hb.broke, hb.breakLegs) } : null,
+    pressure: pressure.n ? { avg: avg3(pressure.pts, pressure.darts), n: pressure.n, outPct: pct(pressure.outs, pressure.outChances), outChances: pressure.outChances, calmAvg: avg3(calm.pts, calm.darts), calmOutPct: pct(calm.outs, calm.outChances) } : null,
+    leftOn: leftOn.length ? { avg: mean(leftOn), n: leftOn.length, onFinish: leftOn.filter(r => r <= 170).length } : null,
+    consistency: scoring.length >= 5 ? { visits: scoring.length, sd: std(scoring), low: pct(scoring.filter(v => v < 40).length, scoring.length), ok: pct(scoring.filter(v => v >= 60).length, scoring.length), gameSd: std(gameAvgs) } : null,
+    setup: setups.length ? { n: setups.length, good: goodLeave, pct: pct(goodLeave, setups.length) } : null,
+    bustRest: Object.entries(bustRest).map(([r, n]) => ({ rest: Number(r), n })).sort((a, b) => b.n - a.n).slice(0, 8),
+    warmup: firstOfDay.length >= 2 && later.length >= 2 ? { first: wavg(firstOfDay), later: wavg(later), days: firstOfDay.length } : null,
+    parts,
+  }
+  res.tips = coachTips(x, res)
+  return res
+}
+
+// Concrete tips uit je eigen cijfers (alleen als er genoeg data is).
+export function coachTips(x, ins) {
+  const tips = []
+  const a = x.aim
+  if (a?.byPos?.every(p => p.n >= 15)) {
+    const [d1, , d3] = a.byPos.map(p => p.avg)
+    if (d1 - d3 >= 3) tips.push(`Je 3e dart scoort gemiddeld ${fmt(d1 - d3)} punten minder dan je 1e. Neem na twee darts even de tijd en houd je ritme vast.`)
+  }
+  if (a?.scoring?.darts >= 30) {
+    const z = a.scoring.a20
+    if (z.left + z.right > 0 && Math.max(z.left, z.right) >= 2 * Math.max(1, Math.min(z.left, z.right)) && Math.max(z.left, z.right) >= 8)
+      tips.push(`Als je mist bij de 20 is het vooral naar de ${z.left > z.right ? z.nb[0] : z.nb[1]} (${Math.max(z.left, z.right)}× tegen ${Math.min(z.left, z.right)}×). Je trekt dus naar één kant weg: let op je elleboog en follow-through.`)
+  }
+  for (const d of a?.doubleAim?.list || []) {
+    if (d.attempted < 8) continue
+    const miss = d.attempted - d.hit
+    if (miss < 5) continue
+    const lbl = d.target === 25 ? 'de bull' : `D${d.target}`
+    if (d.inside / miss >= 0.55) tips.push(`Op ${lbl} gaat ${fmtPct((d.inside / miss) * 100)} van je missers binnen (in de single). Mik daar iets hoger, richting de draad.`)
+    else if (d.outside / miss >= 0.55) tips.push(`Op ${lbl} gaat ${fmtPct((d.outside / miss) * 100)} van je missers buiten het bord. Mik daar iets meer naar binnen.`)
+    if (tips.length >= 4) break
+  }
+  if (ins.setup?.n >= 15 && ins.setup.pct < 50) tips.push(`Als je niet uitgooit laat je maar in ${fmtPct(ins.setup.pct)} van de beurten een dubbel achter. Speel je laatste dart op een rest als 32, 40 of 16.`)
+  if (ins.pressure?.n >= 15 && ins.pressure.calmAvg - ins.pressure.avg >= 5) tips.push(`Als je tegenstander op een uitgooi staat zakt je gemiddelde van ${fmt(ins.pressure.calmAvg)} naar ${fmt(ins.pressure.avg)}. Train scoren onder druk, bijvoorbeeld tegen een sterkere bot.`)
+  if (ins.warmup && ins.warmup.later - ins.warmup.first >= 4) tips.push(`Je eerste spel van de dag is gemiddeld ${fmt(ins.warmup.later - ins.warmup.first)} punten lager. Gooi eerst 5 minuten in om warm te worden.`)
+  if (ins.holdBreak?.holdLegs >= 8 && ins.holdBreak.holdPct < 50) tips.push(`Je wint maar ${fmtPct(ins.holdBreak.holdPct)} van de legs die je zelf begint. Daar valt de meeste winst te halen.`)
+  const busts = ins.bustRest?.[0]
+  if (busts && busts.n >= 4) tips.push(`Je bust het vaakst vanaf ${busts.rest} (${busts.n}×). Kies daar een vaste, veilige route.`)
+  return tips
+}

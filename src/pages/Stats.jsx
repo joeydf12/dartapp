@@ -10,7 +10,7 @@ import { LineChart, BarChart, HBars, DoubleBoard } from '../components/charts.js
 
 const OUT_OPTS = [{ value: 'all', label: 'Elke uitgooi' }, { value: 'double', label: 'Dubbel uit' }, { value: 'master', label: 'Master uit' }, { value: 'straight', label: 'Straight uit' }]
 const X01_TABS = [
-  { value: 'overview', label: 'Overzicht' }, { value: 'progress', label: 'Voortgang' }, { value: 'scoring', label: 'Scoren' }, { value: 'finish', label: 'Uitgooien' },
+  { value: 'overview', label: 'Overzicht' }, { value: 'insight', label: 'Inzicht' }, { value: 'progress', label: 'Voortgang' }, { value: 'scoring', label: 'Scoren' }, { value: 'finish', label: 'Uitgooien' },
   { value: 'darts', label: 'Per dart' }, { value: 'trend', label: 'Verloop' }, { value: 'records', label: 'Records' }, { value: 'top', label: 'Top 25' },
 ]
 const initials = n => (n || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase()
@@ -58,6 +58,7 @@ export default function Stats({ user }) {
         <>
           <Tabs tabs={X01_TABS} value={tab} onChange={setTab} />
           {tab === 'overview' && <X01Overview st={st} />}
+          {tab === 'insight' && <X01Insight st={st} />}
           {tab === 'progress' && <X01Progress st={st} />}
           {tab === 'scoring' && <X01Scoring st={st} />}
           {tab === 'finish' && <X01Finish st={st} />}
@@ -162,6 +163,72 @@ function X01Overview({ st }) {
       </Card>
       <Form o={o} form={st.form} />
       <Opponents list={st.opponents} />
+    </>
+  )
+}
+
+function X01Insight({ st }) {
+  const i = st.insight
+  if (!i) return null
+  const hb = i.holdBreak, pr = i.pressure, c = i.consistency
+  return (
+    <>
+      <Card title="Tips uit je eigen cijfers">
+        {i.tips.length ? <ul className="tips">{i.tips.map((t, k) => <li key={k}>{t}</li>)}</ul>
+          : <div className="muted small">Nog te weinig data voor tips. Speel meer legs, het liefst met invoer <b>per dart</b>: dan ziet de app ook waar je mist.</div>}
+      </Card>
+      {hb && (
+        <Card title="Hold en break" right={<span className="muted small">legs tegen een tegenstander</span>}>
+          <div className="stats-grid two">
+            <Stat accent label="hold: zelf begonnen, gewonnen" value={fmtPct(hb.holdPct)} sub={`${hb.held}/${hb.holdLegs}`} />
+            <Stat accent label="break: tegenstander begon" value={fmtPct(hb.breakPct)} sub={`${hb.broke}/${hb.breakLegs}`} />
+          </div>
+          <div className="muted small" style={{ marginTop: 8 }}>Zo kijken ze ook bij de PDC: wie begint heeft een voordeel. Een break is een leg winnen die de ander begon.</div>
+        </Card>
+      )}
+      {pr && (
+        <Card title="Onder druk" right={<span className="muted small">tegenstander op een uitgooi</span>}>
+          <div className="table-scroll">
+            <table>
+              <thead><tr><th></th><th className="n">Gemiddelde</th><th className="n">Uitgooi-%</th></tr></thead>
+              <tbody>
+                <tr><td>Tegenstander staat op een uitgooi</td><td className="n"><b>{fmt(pr.avg)}</b></td><td className="n">{fmtPct(pr.outPct)} <span className="muted small">({pr.outChances})</span></td></tr>
+                <tr><td>Anders</td><td className="n">{fmt(pr.calmAvg)}</td><td className="n">{fmtPct(pr.calmOutPct)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          {i.leftOn && <div className="muted small" style={{ marginTop: 8 }}>In legs die je verloor stond je gemiddeld nog op <b>{fmt(i.leftOn.avg, 0)}</b>; {i.leftOn.onFinish} van de {i.leftOn.n} keer stond je zelf al op een uitgooi.</div>}
+        </Card>
+      )}
+      {c && (
+        <Card title="Constantheid" right={<span className="muted small">{c.visits} scoorbeurten</span>}>
+          <div className="stats-grid">
+            <Stat label="spreiding per beurt" value={`± ${fmt(c.sd, 0)}`} />
+            <Stat label="beurten onder 40" value={fmtPct(c.low)} />
+            <Stat label="beurten 60+" value={fmtPct(c.ok)} />
+          </div>
+          {c.gameSd != null && <div className="muted small" style={{ marginTop: 8 }}>Je gemiddelde per spel schommelt ± {fmt(c.gameSd)} punten. Hoe kleiner, hoe constanter. Telt alleen beurten met een rest boven 170 (dan mik je op scoren).</div>}
+        </Card>
+      )}
+      {i.setup && (
+        <Card title="Rest achterlaten">
+          <div className="stats-grid two">
+            <Stat accent label="op een dubbel achtergelaten" value={fmtPct(i.setup.pct)} sub={`${i.setup.good}/${i.setup.n}`} />
+            <Stat label="busts" value={st.bust} sub={fmtPct(st.bustPct)} />
+          </div>
+          <div className="muted small" style={{ marginTop: 8 }}>Beurten die op 170 of minder begonnen en niet uitgingen: hoe vaak stond je daarna op een dubbel (2–40 even, of 50)?</div>
+          {i.bustRest.length > 0 && <><div className="gs-sub">Vaakst gebust vanaf</div><div className="pills">{i.bustRest.map(b => <span key={b.rest} className="pill">{b.rest}<em>×{b.n}</em></span>)}</div></>}
+        </Card>
+      )}
+      {(i.warmup || i.parts.length > 1) && (
+        <Card title="Wanneer gooi je het best">
+          {i.warmup && <div className="stats-grid two">
+            <Stat label="1e spel van de dag" value={fmt(i.warmup.first)} />
+            <Stat label="spellen daarna" value={fmt(i.warmup.later)} />
+          </div>}
+          {i.parts.length > 1 && <div style={{ marginTop: 12 }}><HBars rows={i.parts.map(p => ({ label: p.label, value: p.avg ?? 0, text: `${fmt(p.avg)} · ${p.games} spel${p.games === 1 ? '' : 'len'}` }))} /></div>}
+        </Card>
+      )}
     </>
   )
 }

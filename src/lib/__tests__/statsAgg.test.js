@@ -89,3 +89,24 @@ describe('waar gingen de darts heen', () => {
     expect(a.miss).toBe(2)
   })
 })
+
+describe('inzicht: hold/break en druk', () => {
+  const me = { id: 'me', name: 'Ik', type: 'me' }, anna = { id: 'Anna', name: 'Anna', type: 'guest' }
+  let g = newGame({ kind: 'x01', players: [me, anna], config: { startScore: 101, legs: 2, starter: 0 } })
+  const play = list => { for (const i of list) g = withInput(g, i) }
+  // Leg 1 (ik begin): ik 60, Anna 61 (rest 40 → op een uitgooi), ik 41 uit → hold
+  play([{ mode: 'total', score: 60 }, { mode: 'total', score: 61 }, { mode: 'total', score: 41, dartsAtFinish: 2, dartsAtDouble: 1 }])
+  // Leg 2 (Anna begint): Anna 60, ik 20, Anna 41 uit → geen break; ik bleef op 81
+  play([{ mode: 'total', score: 60 }, { mode: 'total', score: 20 }, { mode: 'total', score: 41, dartsAtFinish: 2, dartsAtDouble: 1 }])
+  g.finishedAt = new Date().toISOString()
+  const st = buildStats(asData([g]), { kind: 'x01' })
+  it('hold en break', () => {
+    expect(st.insight.holdBreak).toMatchObject({ held: 1, holdLegs: 1, broke: 0, breakLegs: 1 })
+  })
+  it('druk: beurt terwijl de tegenstander op een uitgooi stond', () => {
+    // Onder druk: mijn 41 (Anna op 40) en mijn 20 (Anna op 41). Anders: mijn 60.
+    expect(st.insight.pressure.n).toBe(2)
+    expect(st.insight.pressure.outChances).toBe(2)
+    expect(st.insight.leftOn).toMatchObject({ n: 1, avg: 81 })
+  })
+})
