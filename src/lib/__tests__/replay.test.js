@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { replayFrames, legSummary, segmentTable, turnsWithSegment } from '../replay.js'
+import { replayFrames, legSummary, segmentTable, turnsWithSegment, scoreRecipes } from '../replay.js'
 
 const D = (m, n) => ({ m, n, points: m === 0 ? 0 : n === 25 ? (m === 2 ? 50 : 25) : n * m })
 const turns = [
@@ -37,5 +37,25 @@ describe('replay', () => {
     expect(s.numbers[0]).toMatchObject({ n: 20, s: 2, t: 2, total: 4, points: 160 })
     expect(turnsWithSegment(turns, '3-20').map(t => t.seq)).toEqual([1, 3])
     expect(turnsWithSegment(turns, 'mis').map(t => t.seq)).toEqual([3])
+  })
+})
+
+describe('scoreRecipes', () => {
+  const T = (...ds) => ({ darts: ds.map(([m, n]) => D(m, n)), isBust: false })
+  const r = scoreRecipes([T([3, 20], [3, 20], [1, 20]), T([1, 20], [3, 20], [3, 20]), T([3, 20], [3, 20], [1, 1]), T([1, 20], [1, 1], [1, 5]), T([1, 20], [1, 20], [1, 20])])
+  it('per score de combinaties en vakken', () => {
+    const o140 = r.list.find(o => o.score === 140)
+    expect(o140.count).toBe(2)
+    expect(o140.combos).toEqual([{ combo: 'T20 T20 S20', n: 2 }])
+    const o121 = r.list.find(o => o.score === 121)
+    expect(o121.sectors).toEqual([{ sector: '20', n: 2 }, { sector: '1', n: 1 }])
+  })
+  it('weetjes', () => {
+    expect(r.facts.all20).toBe(3)
+    expect(r.facts.t20twice).toBe(3)
+    expect(r.facts.classic26).toBe(1)
+    expect(r.facts.wide).toBe(1)
+    expect(r.facts.sameSeg).toBe(1)
+    expect(r.facts.favCombo).toEqual({ combo: 'T20 T20 S20', n: 2 })
   })
 })

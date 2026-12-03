@@ -12,7 +12,8 @@ import GameStats from '../components/GameStats.jsx'
 import DartAnalysis from '../components/DartAnalysis.jsx'
 import { LineChart } from '../components/charts.jsx'
 import { gameStats, outModeOf, dartBreakdown, dartName } from '../lib/statsAgg.js'
-import { playerIdx, replayFrames, legSummary, segmentTable, turnsWithSegment } from '../lib/replay.js'
+import { playerIdx, replayFrames, legSummary, segmentTable, turnsWithSegment, scoreRecipes } from '../lib/replay.js'
+import ScoreRecipes from '../components/ScoreRecipes.jsx'
 
 export const PLAYER_COLORS = ['#facc15', '#38bdf8', '#f472b6', '#a3e635', '#fb923c', '#c084fc']
 const f1 = v => (v == null ? '–' : v.toFixed(1))
@@ -219,6 +220,7 @@ function StatsTab({ g, turns, names, meIdx }) {
   const mine = turns.filter(t => playerIdx(t) === meIdx)
   const items = [['beurten', mine.length], ['darts', mine.reduce((a, t) => a + t.dartsThrown, 0)], ['punten', mine.reduce((a, t) => a + t.score, 0)], ['hoogste', Math.max(0, ...mine.map(t => (t.isBust ? 0 : t.score))) || '–']]
   const avg = own.length ? own.reduce((a, t) => a + (t.isBust ? 0 : t.score), 0) / own.length : null
+  const recipes = useMemo(() => scoreRecipes(turns.filter(t => playerIdx(t) === p)), [turns, p])
 
   return (
     <>
@@ -250,6 +252,12 @@ function StatsTab({ g, turns, names, meIdx }) {
         <Card title={`Score per beurt${n > 1 ? ` · ${names[p]}` : ''}`}>
           {n > 1 && <Chips small value={p} onChange={setP} options={names.map((nm, i) => ({ value: i, label: nm }))} label="Speler" />}
           <LineChart points={points} label="Score per beurt" digits={0} refLine={avg} refLabel="gemiddeld per beurt" />
+        </Card>
+      )}
+      {recipes && (
+        <Card title={`Hoe gooide je je scores${n > 1 ? ` · ${names[p]}` : ''}`}>
+          {n > 1 && <Chips small value={p} onChange={setP} options={names.map((nm, i) => ({ value: i, label: nm }))} label="Speler" />}
+          <ScoreRecipes key={p} r={recipes} />
         </Card>
       )}
     </>

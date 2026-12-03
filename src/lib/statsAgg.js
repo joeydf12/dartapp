@@ -8,6 +8,7 @@
 import { computePlayerStats, SCORE_BANDS } from './darts/stats.js'
 import { canCheckout, isOnDouble } from './darts/rules.js'
 import { CRICKET_NUMBERS } from './games/cricket.js'
+import { scoreRecipes } from './replay.js'
 
 const pct = (a, b) => (b ? (a / b) * 100 : null)
 const sum = (arr, f) => arr.reduce((a, x) => a + f(x), 0)
@@ -322,7 +323,7 @@ function x01Stats(games, mine) {
     extra: { byDarts, dartsPerCheckout: outs.length ? doubleDarts / outs.length : null, after9: mean(after9), after9n: after9.length, visit, perStart },
     checkout: { doubleDarts, doubleHits, dartPct: pct(doubleHits, doubleDarts), chances: chances.length, turnPct: pct(s.checkouts, chances.length), byRange, top: topCheckouts },
     legs: { won: wonLegs.length, played: legs.size, avgDarts: mean(legDarts), best: records.bestLeg, worst: legDarts.length ? Math.max(...legDarts) : null, dist: legDist },
-    perGame, records, form, exact, buckets, topScores, dartStats, aim: dartStats ? dartBreakdown(mine) : null, bands: SCORE_BANDS, progress,
+    perGame, records, form, exact, buckets, topScores, dartStats, aim: dartStats ? dartBreakdown(mine) : null, recipes: dartStats ? scoreRecipes(mine) : null, bands: SCORE_BANDS, progress,
     restList, years, review: y => yearReview(perGame, mine, y), compare: days => comparePeriods(perGame, days), milestones: milestones(perGame),
     doubleList: Object.entries(s.doubles).map(([d, o]) => ({ target: Number(d), ...o, missed: o.attempted - o.hit, pct: pct(o.hit, o.attempted) })).sort((a, b) => b.attempted - a.attempted),
     countExact: n => exact[n] || 0,

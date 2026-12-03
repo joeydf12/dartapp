@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import ScoreRecipes from '../components/ScoreRecipes.jsx'
 import { useData } from '../lib/data.js'
 import { buildStats, profileSummary, fmt, fmtPct, PERIODS, compareKinds, heatCounts } from '../lib/statsAgg.js'
 import { bandLabel } from '../lib/darts/stats.js'
@@ -389,6 +390,11 @@ function X01Darts({ st }) {
           <HBars max={d.total} rows={[['Single', d.singles], ['Dubbel', d.doubles], ['Treble', d.trebles], ['Mis', d.miss]].map(([l, v]) => ({ label: l, value: v, text: `${fmtPct((v / d.total) * 100)}` }))} />
         </div>
       </Card>
+      {st.recipes && (
+        <Card title="Hoe gooide je je scores" right={<span className="muted small">{st.recipes.facts.turns} beurten</span>}>
+          <ScoreRecipes r={st.recipes} />
+        </Card>
+      )}
       {st.aim?.scoring.darts > 0 && (
         <Card title="Scoren (rest boven 170)" right={<span className="muted small">{st.aim.scoring.darts} darts</span>}>
           <AimArea x={st.aim.scoring.a20} total={st.aim.scoring.darts} />
