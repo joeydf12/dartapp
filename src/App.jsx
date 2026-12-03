@@ -11,6 +11,7 @@ import Play from './pages/Play.jsx'
 // Minder vaak gebruikte schermen pas laden als je ze opent.
 const Stats = lazy(() => import('./pages/Stats.jsx'))
 const History = lazy(() => import('./pages/History.jsx'))
+const GameView = lazy(() => import('./pages/GameView.jsx'))
 const Settings = lazy(() => import('./pages/Settings.jsx'))
 const Online = lazy(() => import('./pages/Online.jsx'))
 
@@ -41,6 +42,7 @@ export default function App() {
 }
 
 function page(route, user, setUser) {
+  if (route.startsWith('/history/')) return <GameView id={decodeURIComponent(route.slice(9))} user={user} />
   switch (route) {
     case '/new': return <NewGame user={user} />
     case '/play': return <Play user={user} />

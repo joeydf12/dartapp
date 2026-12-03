@@ -42,13 +42,15 @@ export function DoubleAim({ aim, compact }) {
   )
 }
 
-export default function DartAnalysis({ a, compact }) {
+export default function DartAnalysis({ a, compact, noBoard }) {
   if (!a) return <div className="muted small">Geen losse darts bekend. Kies <b>per dart</b> of <b>bord</b> invoeren om te zien waar je darts landen.</div>
   const sc = a.scoring
   return (
     <div className="dart-analysis">
+      {!noBoard && <>
       <div className="board-wrap"><Dartboard counts={a.counts} size={compact ? 280 : 340} /></div>
       <div className="muted small center">Lichter = vaker geraakt · tik/hover een vak voor het aantal</div>
+      </>}
       <div className="stats-grid four" style={{ marginTop: 10 }}>
         <Stat label="darts" value={a.total} />
         <Stat label="mis" value={pc(a.miss, a.total)} sub={`${a.miss}×`} />

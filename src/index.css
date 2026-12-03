@@ -549,3 +549,41 @@ td.dbl-cell .dbl-list { justify-content:center; }
 .rv-darts { display:block; font-size:.68rem; color:var(--muted); white-space:nowrap; }
 .tips { margin:0; padding-left:18px; display:flex; flex-direction:column; gap:8px; }
 .tips li { line-height:1.4; }
+
+/* ── Potje terugkijken (#/history/<id>) ── */
+.gv-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:0 2px 10px; }
+.gv-note { margin:8px 2px; }
+.gv-open { margin:4px 0 12px; }
+.dartboard.pick .seg { cursor:pointer; }
+.dartboard.marked:not(.heat) .seg { cursor:default; }
+.dartboard.marked:not(.heat) .seg:hover { filter:none; }
+.dartboard .mark { pointer-events:none; }
+.dartboard .mark circle { stroke:#0b0f19; stroke-width:2; }
+.dartboard .mark.faded { opacity:.55; }
+.dartboard .mark text { font-size:12px; font-weight:800; fill:#0b0f19; }
+.replay { display:flex; flex-direction:column; gap:8px; }
+.rp-score { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:6px; }
+.rp-player { display:flex; align-items:center; gap:6px; background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:6px 10px; min-width:0; }
+.rp-player.on { border-color:var(--pc); box-shadow:0 0 0 1px var(--pc) inset; }
+.rp-player .rp-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+.rp-player b { font-size:1.3rem; font-variant-numeric:tabular-nums; }
+.rp-dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--pc, var(--yellow)); flex:none; vertical-align:middle; }
+.rp-who { display:inline-flex; align-items:center; gap:5px; }
+.rp-caption { background:var(--card2); border-radius:12px; padding:8px 10px; min-height:58px; }
+.rp-turn { display:flex; align-items:center; gap:8px; margin-top:4px; flex-wrap:wrap; }
+.rp-total { margin-left:auto; font-size:1.25rem; font-variant-numeric:tabular-nums; }
+.rp-slider { width:100%; accent-color:var(--orange); }
+.rp-controls { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; }
+.rp-controls .btn { min-height:44px; font-size:1.05rem; padding:0; }
+.rp-trail { display:flex; align-items:center; gap:6px; color:var(--muted); }
+.turn-line.pick { background:none; border:1px solid transparent; border-radius:8px; padding:3px 4px; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.turn-line.pick.on { border-color:var(--orange); background:var(--card2); }
+.ts.sel { outline:2px solid var(--yellow); }
+.sel-box { margin-top:8px; }
+.sel-box .gs-sub { display:flex; align-items:center; justify-content:space-between; }
+.seg-top { display:grid; grid-template-columns:repeat(auto-fill, minmax(72px, 1fr)); gap:6px; }
+.seg-chip { display:flex; flex-direction:column; align-items:center; background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:6px 4px; color:var(--text); cursor:pointer; font:inherit; }
+.seg-chip.on { border-color:var(--yellow); }
+.seg-chip span { font-variant-numeric:tabular-nums; }
+.seg-chip small { color:var(--muted); font-size:.72rem; }
+.num-table td, .leg-table td { text-align:center; font-variant-numeric:tabular-nums; }
