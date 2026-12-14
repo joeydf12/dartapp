@@ -20,6 +20,7 @@ const DEFAULTS = {
   catch40: { entry: 'total' },
   random_checkout: { ranges: ['2-40', '41-80', '81-120', '121-170'], attempts: 20, visits: 1, entry: 'total' },
   killer: { lives: 3 },
+  bobs27: { playOn: false },
 }
 
 const opt = (arr, fmt = String) => arr.map(v => ({ value: v, label: fmt(v) }))
@@ -233,7 +234,12 @@ function Settings({ kind, s, set, multi }) {
     )
     case 'killer': return <Card title="Killer"><Field label="Levens"><Chips small value={s.lives} onChange={v => set({ lives: v })} options={opt([3, 5])} /></Field><div className="muted small">Iedereen krijgt een willekeurig nummer.</div></Card>
     case 'halve_it': return <Card title="Halve-It"><div className="muted small">12 rondes: 20, elke dubbel, 19, elke treble, 18, 3 kleuren, 17, precies een getal, 16, zelfde kleur, 15, bull. Start met 40 punten.</div></Card>
-    case 'bobs27': return <Card title="Bob's 27"><div className="muted small">D1 t/m D20 en bull. Per dubbel 3 darts. Start op 27, onder 0 ben je af.</div></Card>
+    case 'bobs27': return (
+      <Card title="Bob's 27">
+        <div className="muted small">D1 t/m D20 en bull. Per dubbel 3 darts. Start op 27.</div>
+        <Field label="Onder 0" hint="Doorspelen: je gooit altijd alle dubbels, je score mag negatief worden. Je ziet wel bij welke dubbel je af was geweest."><Chips small value={!!s.playOn} onChange={v => set({ playOn: v })} options={[{ value: false, label: 'Af (officieel)' }, { value: true, label: 'Doorspelen' }]} /></Field>
+      </Card>
+    )
     default: return null
   }
 }

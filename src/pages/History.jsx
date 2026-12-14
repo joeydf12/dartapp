@@ -16,7 +16,7 @@ const label = g => {
       if (g.mode === 'solo') return `${fmt} · ${c.legs} leg${c.legs > 1 ? 's' : ''}`
       return s.legs?.length > 2 ? `${fmt} · legs ${s.legs.join('–')}` : `${fmt} · ${(c.sets || 1) > 1 ? `sets ${s.setsMe ?? 0}–${s.setsOpp ?? 0}` : `${s.legsMe ?? 0}–${s.legsOpp ?? 0}`}`
     }
-    case 'bobs27': return `score ${s.finalScore ?? '–'}`
+    case 'bobs27': return `score ${s.finalScore ?? '–'}${s.playOn ? ' · doorgespeeld' : ''}`
     case 'cricket': return g.mode === 'solo' ? `${s.marksMe ?? 0} marks` : `${s.pointsMe ?? 0}–${s.pointsOpp ?? 0} punten`
     case 'around_clock': case 'doubles': return g.mode === 'solo' ? `${s.dartsMe ?? '–'} darts · ${s.progressMe ?? 0}/${s.total ?? 21}` : `${s.progressMe ?? 0}–${s.progressOpp ?? 0}`
     case 'singles': case 'shanghai': return `score ${s.scoreMe ?? '–'}`

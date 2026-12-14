@@ -35,7 +35,7 @@ export default function Home({ user }) {
   const quickStart = (kind, mode) => {
     const cfg = kind === 'x01'
       ? { startScore: p.startScore, legs: p.legs, doubleOut: p.doubleOut, starter: 'me', entry: p.entry }
-      : { starter: 'me', entry: p.entry }
+      : { starter: 'me', entry: p.entry, ...(kind === 'bobs27' ? { playOn: !!p.lastSetup?.bobs27?.settings?.playOn } : {}) }
     if (active && !active.finishedAt && active.inputs?.length) { go('/new'); return }
     saveActive(newGame({ kind, mode, config: cfg, botLevel: p.botLevel }))
     go('/play')

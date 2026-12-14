@@ -443,9 +443,11 @@ function bobsStats(games, mine) {
   }
   return {
     games: scores.length, best: scores.length ? Math.max(...scores) : null, avg: mean(scores),
-    completed: fin.filter(g => !g.summary?.busted).length,
+    // Uitgespeeld = alle dubbels gegooid zonder (officieel) onder 0 te komen.
+    completed: fin.filter(g => !g.summary?.busted && g.summary?.wouldBustAt == null).length,
+    playOnGames: fin.filter(g => g.summary?.playOn).length,
     hitPct: pct(sum(Object.values(per), o => o.hit), sum(Object.values(per), o => o.attempted)),
-    doubles: per, perGame: fin.map(g => ({ at: g.startedAt, score: g.summary?.finalScore })).filter(x => Number.isFinite(x.score)),
+    doubles: per, perGame: fin.map(g => ({ at: g.startedAt, score: g.summary?.finalScore, hitPct: g.summary?.rounds ? (100 * (g.summary.hits || 0)) / (g.summary.rounds * 3) : null })).filter(x => Number.isFinite(x.score)),
   }
 }
 

@@ -67,6 +67,21 @@ describe("bob's 27", () => {
     expect(r.finished).toBe(true)
     expect(r.busted).toBe(true)
   })
+  it('doorspelen: onder 0 gaat het spel door tot en met de bull', () => {
+    const misses = Array.from({ length: 21 }, (_, i) => ({ id: i + 1, hits: 0 }))
+    const r = replayBobs(misses, { playOn: true })
+    expect(r.busted).toBe(false)
+    expect(r.finished).toBe(true)
+    expect(r.turns.length).toBe(21)
+    expect(r.wouldBustAt).toBe(5) // 27 − 2 − 4 − 6 − 8 − 10 = −3
+    expect(r.score).toBe(27 - 420 - 50)
+    expect(r.summary).toMatchObject({ playOn: true, wouldBustAt: 5, rounds: 21 })
+  })
+  it('doorspelen: zonder onder 0 te komen is er geen afmoment', () => {
+    const r = replayBobs([{ id: 1, hits: 1 }, { id: 2, hits: 0 }], { playOn: true })
+    expect(r.wouldBustAt).toBe(null)
+    expect(r.finished).toBe(false)
+  })
 })
 
 describe('x01 solo', () => {

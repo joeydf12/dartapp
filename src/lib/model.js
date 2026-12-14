@@ -151,7 +151,7 @@ export function replayGame(g) {
     case 'halve_it': raw = replayHalveIt(cfg, g.inputs); ({ turns, finished, winner, current, summary } = raw); break
     case 'killer': raw = replayKiller(cfg, g.inputs); ({ turns, finished, winner, current, summary } = raw); break
     case 'bobs27': {
-      raw = replayBobs(g.inputs)
+      raw = replayBobs(g.inputs, cfg)
       turns = raw.turns.map(t => ({ ...t, player: 0 })); finished = raw.finished; winner = finished ? 0 : null; current = finished ? null : 0; summary = raw.summary
       break
     }

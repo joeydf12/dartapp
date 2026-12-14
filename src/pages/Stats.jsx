@@ -693,6 +693,7 @@ function BobsStats({ st }) {
         </div>
       </Card>
       <Card title="Score per spel"><LineChart label="eindscore per spel" digits={0} points={b.perGame.map(p => ({ y: p.score, at: p.at }))} refLine={b.avg} /></Card>
+      <Card title="Dubbel-raak per spel"><LineChart label="raak-% per spel" unit="%" digits={0} points={b.perGame.filter(p => p.hitPct != null).map(p => ({ y: p.hitPct, at: p.at }))} refLine={b.hitPct} /></Card>
       <Card title="Dubbelkaart (Bob's 27)"><DoubleBoard doubles={b.doubles} /></Card>
     </>
   )
