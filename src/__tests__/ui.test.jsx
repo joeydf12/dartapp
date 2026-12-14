@@ -188,6 +188,7 @@ describe('statistieken', () => {
     expect(await screen.findByText('Per maand')).toBeTruthy()
     expect(screen.getByText('Laatste spellen')).toBeTruthy()
     expect(screen.getByText('Vergelijk periodes')).toBeTruthy()
+    expect(screen.getByText('Dubbels: training en wedstrijd')).toBeTruthy()
     expect(screen.getByText(/Jaaroverzicht/)).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Records' }))
     expect(screen.getByText(/Mijlpalen/)).toBeTruthy()
@@ -199,6 +200,26 @@ describe('statistieken', () => {
     expect(screen.getByText('Tips uit je eigen cijfers')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Per dart' }))
     expect(screen.getByText(/Gemiste dubbels: waar landden ze/)).toBeTruthy()
+  })
+})
+
+describe("statistieken: Bob's 27 officieel en doorspelen", () => {
+  it('toont beide spelvormen naast elkaar en de dubbels-voortgang', async () => {
+    const play = (playOn, hits) => {
+      let g = newGame({ kind: 'bobs27', mode: 'solo', config: { starter: 'me', playOn } })
+      for (const h of hits) g = withInput(g, { hits: h })
+      g.finishedAt = new Date().toISOString()
+      return toPayload(g)
+    }
+    const ps = [play(false, [0, 0, 0, 0, 0]), play(true, Array.from({ length: 21 }, (_, i) => (i % 3 === 0 ? 1 : 0)))]
+    api.getData.mockResolvedValue({ games: ps.map(p => p.game), turns: ps.flatMap(p => p.turns.map(t => ({ ...t, gameId: p.game.id }))) })
+    vi.useRealTimers()
+    render(<Stats user={user} />)
+    fireEvent.click(await screen.findByRole('tab', { name: "Bob's 27" }))
+    expect(await screen.findByText('Officieel tegenover doorspelen')).toBeTruthy()
+    expect(screen.getByText('Dubbels: training en wedstrijd')).toBeTruthy()
+    expect(screen.getByText('Dubbels per week')).toBeTruthy()
+    expect(screen.getAllByText('af bij D5').length).toBeGreaterThan(0)   // officieel: 5× mis → af op D5
   })
 })
 

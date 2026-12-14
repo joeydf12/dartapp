@@ -431,8 +431,22 @@ export function heatCounts(data, kind = 'all', period = 'all') {
   return { counts, total, miss }
 }
 
+// Hoeveel dubbels je officieel (zonder onder 0 te komen) overleefde: 0–21. 21 = uitgespeeld.
+export function bobsSurvived(summary) {
+  if (!summary?.rounds) return null
+  if (summary.busted) return summary.rounds - 1
+  if (summary.wouldBustAt != null) return (summary.wouldBustAt === 25 ? 21 : summary.wouldBustAt) - 1
+  return summary.rounds
+}
+
 function bobsStats(games, mine) {
   const fin = games.filter(g => g.finishedAt)
+  const modeStats = list => {
+    const sc = list.map(g => g.summary?.finalScore).filter(Number.isFinite)
+    const hits = sum(list, g => g.summary?.hits || 0), darts = sum(list, g => (g.summary?.rounds || 0) * 3)
+    const surv = list.map(g => bobsSurvived(g.summary)).filter(x => x != null)
+    return { games: list.length, best: sc.length ? Math.max(...sc) : null, avg: mean(sc), hitPct: pct(hits, darts), avgSurvived: mean(surv), bestSurvived: surv.length ? Math.max(...surv) : null }
+  }
   const scores = fin.map(g => g.summary?.finalScore).filter(Number.isFinite)
   // Per dubbel: 3 darts per ronde, input.hits geraakt.
   const per = {}
@@ -446,9 +460,36 @@ function bobsStats(games, mine) {
     // Uitgespeeld = alle dubbels gegooid zonder (officieel) onder 0 te komen.
     completed: fin.filter(g => !g.summary?.busted && g.summary?.wouldBustAt == null).length,
     playOnGames: fin.filter(g => g.summary?.playOn).length,
+    official: modeStats(fin.filter(g => !g.summary?.playOn)), playOn: modeStats(fin.filter(g => g.summary?.playOn)),
     hitPct: pct(sum(Object.values(per), o => o.hit), sum(Object.values(per), o => o.attempted)),
-    doubles: per, perGame: fin.map(g => ({ at: g.startedAt, score: g.summary?.finalScore, hitPct: g.summary?.rounds ? (100 * (g.summary.hits || 0)) / (g.summary.rounds * 3) : null })).filter(x => Number.isFinite(x.score)),
+    doubles: per, perGame: fin.map(g => ({ at: g.startedAt, score: g.summary?.finalScore, playOn: !!g.summary?.playOn, survived: bobsSurvived(g.summary), hitPct: g.summary?.rounds ? (100 * (g.summary.hits || 0)) / (g.summary.rounds * 3) : null })).filter(x => Number.isFinite(x.score)),
   }
+}
+
+// ── Dubbels: training (Bob's 27) naast wedstrijd (X01) ────────────────────
+// Per week: raak-% in Bob's 27 en dubbel-% per dart in X01, plus begin tegenover nu.
+const weekKey = iso => {
+  const d = new Date(iso); d.setHours(12, 0, 0, 0)
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7)) // maandag
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+export function doublesProgress(data, n = 5) {
+  const bobs = (data?.games || []).filter(g => g.kind === 'bobs27' && g.finishedAt && g.summary?.rounds)
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+    .map(g => ({ at: g.startedAt, hits: g.summary.hits || 0, darts: g.summary.rounds * 3, survived: bobsSurvived(g.summary), playOn: !!g.summary.playOn }))
+  const x01 = (buildStats(data, { kind: 'x01', out: 'double' }).perGame || []).filter(p => p.doubleDarts > 0)
+    .map(p => ({ at: p.at, hits: p.doubleHits, darts: p.doubleDarts }))
+  const rate = list => pct(sum(list, x => x.hits), sum(list, x => x.darts))
+  const span = list => ({ first: rate(list.slice(0, n)), last: list.length > n ? rate(list.slice(-n)) : null, all: rate(list), games: list.length })
+  const weeks = new Map()
+  const row = k => weeks.get(k) || weeks.set(k, { key: k, bobs: [], x01: [] }).get(k)
+  for (const b of bobs) row(weekKey(b.at)).bobs.push(b)
+  for (const x of x01) row(weekKey(x.at)).x01.push(x)
+  const list = [...weeks.values()].sort((a, b) => a.key.localeCompare(b.key)).map(w => ({
+    key: w.key, bobsGames: w.bobs.length, bobsPct: rate(w.bobs), survived: mean(w.bobs.map(b => b.survived).filter(x => x != null)),
+    x01Games: w.x01.length, x01Pct: rate(w.x01), x01Darts: sum(w.x01, x => x.darts),
+  }))
+  return { bobs: span(bobs), x01: span(x01), weeks: list, n, empty: !bobs.length && !x01.length }
 }
 
 // ── Samenvatting voor de profielkop (alle spellen) ─────────────────────────

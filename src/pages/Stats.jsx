@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import ScoreRecipes from '../components/ScoreRecipes.jsx'
 import { useData } from '../lib/data.js'
-import { buildStats, profileSummary, fmt, fmtPct, PERIODS, compareKinds, heatCounts } from '../lib/statsAgg.js'
+import { buildStats, profileSummary, fmt, fmtPct, PERIODS, compareKinds, heatCounts, doublesProgress } from '../lib/statsAgg.js'
 import { bandLabel } from '../lib/darts/stats.js'
 import { KINDS, MODE_LABEL, CATS } from '../lib/model.js'
 import Dartboard from '../components/Dartboard.jsx'
@@ -60,7 +60,7 @@ export default function Stats({ user }) {
           <Tabs tabs={X01_TABS} value={tab} onChange={setTab} />
           {tab === 'overview' && <X01Overview st={st} />}
           {tab === 'insight' && <X01Insight st={st} />}
-          {tab === 'progress' && <X01Progress st={st} />}
+          {tab === 'progress' && <X01Progress st={st} data={data} />}
           {tab === 'scoring' && <X01Scoring st={st} />}
           {tab === 'finish' && <X01Finish st={st} />}
           {tab === 'darts' && <X01Darts st={st} />}
@@ -76,7 +76,7 @@ export default function Stats({ user }) {
       {st && !st.empty && st.co && <CheckoutStats st={st} kind={kind} />}
       {st && !st.empty && kind === 'halve_it' && <HalveStats st={st} />}
       {st && !st.empty && kind === 'killer' && <SimpleOverview st={st} />}
-      {st && !st.empty && kind === 'bobs27' && <BobsStats st={st} />}
+      {st && !st.empty && kind === 'bobs27' && <BobsStats st={st} data={data} />}
     </Screen>
   )
 }
@@ -418,7 +418,7 @@ function X01Darts({ st }) {
   )
 }
 
-function X01Progress({ st }) {
+function X01Progress({ st, data }) {
   const pr = st.progress
   const [metric, setMetric] = useState('avg3')
   const METRICS = [
@@ -438,6 +438,7 @@ function X01Progress({ st }) {
   return (
     <>
       <Compare st={st} />
+      <DoublesProgress data={data} />
       <YearReview st={st} />
       {pr.length >= 2 && (
         <Card title={`Sinds ${first.label}`}>
@@ -679,22 +680,88 @@ function ClockStats({ st, kind }) {
   )
 }
 
-function BobsStats({ st }) {
+function BobsStats({ st, data }) {
   const b = st.bobs
+  const o = b.official, p = b.playOn
   return (
     <>
+      <DoublesProgress data={data} />
       <Card title="Bob's 27">
         <div className="stats-grid">
           <Stat label="gespeeld" value={b.games} />
-          <Stat accent label="beste score" value={b.best ?? '–'} />
-          <Stat label="gemiddeld" value={fmt(b.avg, 0)} />
-          <Stat label="uitgespeeld" value={b.completed} />
-          <Stat label="dubbel-raak" value={fmtPct(b.hitPct)} />
+          <Stat accent label="dubbel-raak" value={fmtPct(b.hitPct)} />
+          <Stat label="officieel uitgespeeld" value={b.completed} />
         </div>
       </Card>
-      <Card title="Score per spel"><LineChart label="eindscore per spel" digits={0} points={b.perGame.map(p => ({ y: p.score, at: p.at }))} refLine={b.avg} /></Card>
-      <Card title="Dubbel-raak per spel"><LineChart label="raak-% per spel" unit="%" digits={0} points={b.perGame.filter(p => p.hitPct != null).map(p => ({ y: p.hitPct, at: p.at }))} refLine={b.hitPct} /></Card>
+      <Card title="Officieel tegenover doorspelen">
+        <table>
+          <thead><tr><th></th><th className="n">Officieel</th><th className="n">Doorspelen</th></tr></thead>
+          <tbody>
+            <tr><td>Gespeeld</td><td className="n">{o.games}</td><td className="n">{p.games}</td></tr>
+            <tr><td>Dubbel-raak</td><td className="n">{fmtPct(o.hitPct)}</td><td className="n">{fmtPct(p.hitPct)}</td></tr>
+            <tr><td>Gem. dubbels gehaald</td><td className="n">{fmt(o.avgSurvived, 1)}</td><td className="n">{fmt(p.avgSurvived, 1)}</td></tr>
+            <tr><td>Verst gekomen</td><td className="n">{survivedLabel(o.bestSurvived)}</td><td className="n">{survivedLabel(p.bestSurvived)}</td></tr>
+            <tr><td>Beste eindscore</td><td className="n">{o.best ?? '–'}</td><td className="n">{p.best ?? '–'}</td></tr>
+            <tr><td>Gem. eindscore</td><td className="n">{fmt(o.avg, 0)}</td><td className="n">{fmt(p.avg, 0)}</td></tr>
+          </tbody>
+        </table>
+        <div className="muted small" style={{ marginTop: 8 }}>"Dubbels gehaald" telt voor beide hetzelfde: hoeveel dubbels je doorkwam voordat je officieel onder 0 kwam (21 = uitgespeeld). Eindscores kun je niet vergelijken: bij doorspelen mag die negatief worden.</div>
+      </Card>
+      <Card title="Dubbel-raak per spel"><LineChart label="raak-% per spel" unit="%" digits={0} points={b.perGame.filter(x => x.hitPct != null).map(x => ({ y: x.hitPct, at: x.at }))} refLine={b.hitPct} /></Card>
+      <Card title="Dubbels gehaald per spel (officiële regels)"><LineChart label="dubbels gehaald voor je af was (21 = uitgespeeld)" digits={0} points={b.perGame.filter(x => x.survived != null).map(x => ({ y: x.survived, at: x.at }))} /></Card>
       <Card title="Dubbelkaart (Bob's 27)"><DoubleBoard doubles={b.doubles} /></Card>
+    </>
+  )
+}
+
+const survivedLabel = v => (v == null ? '–' : v >= 21 ? 'uitgespeeld' : `af bij ${dLabel(v === 20 ? 25 : v + 1)}`)
+
+// Dubbels trainen (Bob's 27) naast dubbels in wedstrijden (X01): zie je de training terug?
+function DoublesProgress({ data }) {
+  const dp = useMemo(() => (data ? doublesProgress(data) : null), [data])
+  if (!dp || dp.empty) return null
+  const arrow = sp => {
+    if (sp.first == null || sp.last == null) return null
+    const d = sp.last - sp.first
+    return <span className={`delta ${d >= 0 ? 'up' : 'down'}`} style={{ whiteSpace: 'nowrap', marginLeft: 4 }}>{d >= 0 ? '▲' : '▼'} {Math.abs(d).toFixed(0)}</span>
+  }
+  const cell = (sp, label) => (
+    <div className="stat">
+      <b>{fmtPct(sp.last ?? sp.all)}</b>
+      <span>{label}</span>
+      <span className="muted small" style={{ display: 'block', marginTop: 4, lineHeight: 2 }}>
+        {sp.last != null ? <>begon op {fmtPct(sp.first)} {arrow(sp)}</> : sp.games ? `${sp.games} ${sp.games === 1 ? 'spel' : 'spellen'} gespeeld` : 'nog niet gespeeld'}
+      </span>
+    </div>
+  )
+  const weeks = dp.weeks.slice(-12).reverse()
+  return (
+    <>
+      <Card title="Dubbels: training en wedstrijd">
+        <div className="stats-grid">
+          {cell(dp.bobs, "Bob's 27 raak")}
+          {cell(dp.x01, 'X01 dubbel-%')}
+        </div>
+        <div className="muted small" style={{ marginTop: 8 }}>Begon = je eerste {dp.n} spellen, nu = je laatste {dp.n}. Doel: 15% of meer. Gaat Bob's 27 omhoog, dan hoort je X01 dubbel-% mee te stijgen.</div>
+      </Card>
+      {weeks.length > 0 && (
+        <Card title="Dubbels per week">
+          <table>
+            <thead><tr><th>Week van</th><th className="n">Bob's 27</th><th className="n">Gehaald</th><th className="n">X01 dubbel-%</th></tr></thead>
+            <tbody>
+              {weeks.map(w => (
+                <tr key={w.key}>
+                  <td>{new Date(w.key + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}</td>
+                  <td className="n">{w.bobsGames ? <>{fmtPct(w.bobsPct)} <span className="muted small">({w.bobsGames}×)</span></> : '–'}</td>
+                  <td className="n">{w.survived != null ? fmt(w.survived, 1) : '–'}</td>
+                  <td className="n">{w.x01Games ? <>{fmtPct(w.x01Pct)} <span className="muted small">({w.x01Darts} pijlen)</span></> : '–'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="muted small" style={{ marginTop: 8 }}>Gehaald = gemiddeld aantal dubbels in Bob's 27 voordat je officieel af was (21 = uitgespeeld).</div>
+        </Card>
+      )}
     </>
   )
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { newGame, withInput, toPayload } from '../model.js'
-import { buildStats, profileSummary } from '../statsAgg.js'
+import { buildStats, profileSummary, doublesProgress, bobsSurvived } from '../statsAgg.js'
 
 const T = (m, n) => ({ m, n })
 const asData = games => {
@@ -108,5 +108,32 @@ describe('inzicht: hold/break en druk', () => {
     expect(st.insight.pressure.n).toBe(2)
     expect(st.insight.pressure.outChances).toBe(2)
     expect(st.insight.leftOn).toMatchObject({ n: 1, avg: 81 })
+  })
+})
+
+describe("dubbels: Bob's 27 naast X01", () => {
+  const bobs = (playOn, hits, at) => {
+    let g = newGame({ kind: 'bobs27', mode: 'solo', config: { starter: 'me', playOn } })
+    for (const h of hits) g = withInput(g, { hits: h })
+    g.startedAt = at; g.finishedAt = at
+    return g
+  }
+  it('dubbels gehaald telt gelijk voor officieel en doorspelen', () => {
+    expect(bobsSurvived({ rounds: 5, busted: true })).toBe(4)
+    expect(bobsSurvived({ rounds: 21, playOn: true, wouldBustAt: 7 })).toBe(6)
+    expect(bobsSurvived({ rounds: 21, playOn: true, wouldBustAt: 25 })).toBe(20)
+    expect(bobsSurvived({ rounds: 21, playOn: true, wouldBustAt: null })).toBe(21)
+  })
+  it('begin tegenover nu en per week', () => {
+    const games = [
+      ...Array.from({ length: 5 }, (_, i) => bobs(true, Array(21).fill(0), `2026-12-0${i + 1}T10:00:00.000Z`)),
+      ...Array.from({ length: 5 }, (_, i) => bobs(true, Array(21).fill(1), `2026-12-1${i + 4}T10:00:00.000Z`)),
+    ]
+    const dp = doublesProgress(asData(games))
+    expect(dp.bobs.first).toBe(0)
+    expect(dp.bobs.last).toBeCloseTo(100 / 3)
+    expect(dp.weeks.map(w => w.key)).toEqual(['2026-11-30', '2026-12-14'])
+    expect(dp.weeks[0].survived).toBe(4) // alles mis: 27−2−4−6−8−10 → af bij D5, dus 4 dubbels gehaald
+    expect(dp.x01.games).toBe(0)
   })
 })
