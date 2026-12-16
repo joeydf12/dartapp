@@ -15,12 +15,12 @@ import Online from '../pages/Online.jsx'
 import Doubles from '../pages/Doubles.jsx'
 import Analysis from '../pages/Analysis.jsx'
 import { newGame, toPayload, withInput } from '../lib/model.js'
-import { saveActive, loadActive } from '../lib/store.js'
+import { saveActive, loadActive, savePrefs } from '../lib/store.js'
 
 const user = { displayName: 'Joey', username: 'joey' }
 const btn = name => screen.getByRole('button', { name })
 
-beforeEach(() => { localStorage.clear(); vi.useFakeTimers(); location.hash = '#/play'; vi.clearAllMocks() })
+beforeEach(() => { localStorage.clear(); localStorage.setItem('dartapp.prefs', JSON.stringify({ askDarts: false })); vi.useFakeTimers(); location.hash = '#/play'; vi.clearAllMocks() })
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
 const start = (o) => { saveActive(newGame(o)); return render(<Play user={user} />) }
@@ -222,6 +222,50 @@ describe("statistieken: Bob's 27 officieel en doorspelen", () => {
     expect(screen.getByText('Dubbels: training en wedstrijd')).toBeTruthy()
     expect(screen.getByText('Dubbels per week')).toBeTruthy()
     expect(screen.getAllByText('af bij D5').length).toBeGreaterThan(0)   // officieel: 5× mis → af op D5
+  })
+})
+
+describe('scherm: welke pijlen gooide je (na een totaalscore)', () => {
+  const x01 = () => start({ kind: 'x01', mode: 'solo', config: { startScore: 501, legs: 1, doubleOut: true, starter: 'me', entry: 'total' } })
+  const lastInput = () => loadActive().inputs.at(-1)
+  beforeEach(() => savePrefs({ askDarts: true }))
+
+  it('klopt: de voorgestelde pijlen worden bij de beurt bewaard', () => {
+    x01()
+    fireEvent.click(btn('45'))
+    expect(screen.getByText('Heb je dit gegooid?')).toBeTruthy()
+    expect(screen.getByText('S20 · S20 · S5')).toBeTruthy()
+    fireEvent.click(btn(/Klopt$/))
+    expect(lastInput()).toMatchObject({ score: 45, guessPick: 'first', guess: [{ m: 1, n: 20 }, { m: 1, n: 20 }, { m: 1, n: 5 }] })
+    expect(screen.queryByText('Heb je dit gegooid?')).toBeNull()
+    expect(screen.getByText('456')).toBeTruthy()
+  })
+  it('klopt niet: drie andere mogelijkheden, of zelf invullen', () => {
+    x01()
+    fireEvent.click(btn('45'))
+    fireEvent.click(btn(/Klopt niet/))
+    const alts = screen.getByText('Was het een van deze?').parentElement.querySelectorAll('.guess-alts .btn')
+    expect(alts.length).toBe(3)
+    fireEvent.click(btn(/Vul zelf in/))
+    fireEvent.click(btn('Treble')); fireEvent.click(btn('T5'))
+    fireEvent.click(btn('15')); fireEvent.click(btn('15'))
+    expect(lastInput()).toMatchObject({ guessPick: 'own', guess: [{ m: 3, n: 5 }, { m: 1, n: 15 }, { m: 1, n: 15 }] })
+  })
+  it('zelf invullen moet optellen tot de score', () => {
+    x01()
+    fireEvent.click(btn('45'))
+    fireEvent.click(btn(/Klopt niet/)); fireEvent.click(btn(/Vul zelf in/))
+    fireEvent.click(btn('20')); fireEvent.click(btn('20')); fireEvent.click(btn('1'))
+    expect(screen.getByText(/Samen 41, niet 45/)).toBeTruthy()
+    expect(lastInput().guess).toBeUndefined()
+  })
+  it('overslaan, en niet vragen op 100 of lager', () => {
+    start({ kind: 'x01', mode: 'solo', config: { startScore: 101, legs: 1, doubleOut: true, starter: 'me', entry: 'total' } })
+    fireEvent.click(btn('45'))                       // 101 → 56: rest vooraf boven de 100, dus vragen
+    fireEvent.click(btn('Overslaan'))
+    expect(lastInput().guessSkipped).toBe(true)
+    fireEvent.click(btn('26'))                       // rest vooraf 56: niet vragen
+    expect(screen.queryByText('Heb je dit gegooid?')).toBeNull()
   })
 })
 

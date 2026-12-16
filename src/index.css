@@ -604,3 +604,12 @@ td.dbl-cell .dbl-list { justify-content:center; }
 .combo-list { display:flex; flex-direction:column; gap:4px; }
 .combo-row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
 .combo-row b { font-variant-numeric:tabular-nums; }
+
+/* ── Welke pijlen gooide je? (na een totaalscore) ───────────────────────── */
+.guess { display:flex; flex-direction:column; gap:10px; }
+.guess-main { font-size:1.6rem; font-weight:800; text-align:center; padding:6px 0; letter-spacing:.02em; }
+.guess-alts { display:flex; flex-direction:column; gap:8px; }
+.guess-alts .btn { justify-content:space-between; display:flex; font-weight:700; }
+.guess-slots { display:flex; gap:6px; align-items:center; }
+.guess-slots .slot { flex:1; text-align:center; padding:8px 4px; border-radius:10px; border:1px dashed var(--line); color:var(--muted); font-size:.85rem; }
+.guess-slots .slot.on { border-style:solid; color:var(--text); background:var(--card2); font-weight:700; }

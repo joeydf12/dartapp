@@ -22,7 +22,11 @@ const val = d => d.m * d.n
 const PRIOR = { '1-20': 0.36, '3-20': 0.06, '2-20': 0.01, '1-1': 0.15, '1-5': 0.15, '3-1': 0.015, '3-5': 0.015, '2-1': 0.005, '2-5': 0.005,
   '1-12': 0.035, '1-18': 0.035, '1-9': 0.01, '1-4': 0.01, '3-12': 0.005, '3-18': 0.005, '0-0': 0.02, '1-25': 0.005 }
 
-const scoringTurn = t => t.remainingBefore == null || t.remainingBefore > 170
+// Schatten (en ernaar vragen) doen we alleen als je boven de 100 staat: daar mik je op de 20.
+export const ESTIMATE_ABOVE = 100
+const scoringTurn = t => t.remainingBefore == null || t.remainingBefore > ESTIMATE_ABOVE
+// Pijlen die je zelf bevestigde of invulde bij een totaal-beurt.
+export const confirmedDarts = t => (Array.isArray(t.input?.guess) && t.input.guess.length === 3 ? t.input.guess : null)
 
 // Waar landen jouw pijlen als je op de 20 mikt? Uit je eigen per-pijl beurten in de scorefase.
 export function aimModel(turns, priorWeight = 40) {
@@ -30,8 +34,11 @@ export function aimModel(turns, priorWeight = 40) {
   let n = 0
   for (const t of turns) {
     if (t.side && t.side !== 'me') continue
-    if (t.mode !== 'darts' || !Array.isArray(t.darts) || !scoringTurn(t)) continue
-    for (const d of t.darts) { counts[key(d)] = (counts[key(d)] || 0) + 1; n++ }
+    if (!scoringTurn(t)) continue
+    // Echte per-pijl beurten én totaal-beurten waarvan jij de pijlen bevestigde: zo blijft de app leren.
+    const ds = t.mode === 'darts' && Array.isArray(t.darts) ? t.darts : confirmedDarts(t)
+    if (!ds) continue
+    for (const d of ds) { counts[key(d)] = (counts[key(d)] || 0) + 1; n++ }
   }
   // Je eigen data, aangevuld met de standaard (telt als priorWeight pijlen), en een
   // heel klein beetje kans op alles zodat elke score te verklaren is.
@@ -46,6 +53,7 @@ export function aimModel(turns, priorWeight = 40) {
 export function scoreTable(model) {
   const P = model.p, N = OUTCOMES.length
   const best = Array(181).fill(null), total = Array(181).fill(0)
+  const top = Array.from({ length: 181 }, () => [])   // de 4 waarschijnlijkste combinaties
   const exp = Array.from({ length: 181 }, () => ({ t20: 0, in20: 0, nb: 0, trebles: 0, miss: 0, far: 0, anyT20: 0 }))
   for (let i = 0; i < N; i++) for (let j = i; j < N; j++) for (let k = j; k < N; k++) {
     const a = OUTCOMES[i], b = OUTCOMES[j], c = OUTCOMES[k]
@@ -55,6 +63,8 @@ export function scoreTable(model) {
     const pr = P[i] * P[j] * P[k] * perms
     total[s] += pr
     if (!best[s] || pr > best[s].pr) best[s] = { pr, darts: [a, b, c] }
+    const tl = top[s]
+    if (tl.length < 4 || pr > tl[tl.length - 1].pr) { tl.push({ pr, darts: [a, b, c] }); tl.sort((x, y) => y.pr - x.pr); if (tl.length > 4) tl.pop() }
     const e = exp[s], ds = [a, b, c]
     for (const d of ds) {
       if (d.n === 20 && d.m === 3) e.t20 += pr
@@ -70,8 +80,9 @@ export function scoreTable(model) {
     if (!b || !total[s]) return null
     const e = exp[s]
     const darts = [...b.darts].sort((x, y) => val(y) - val(x))
+    const options = top[s].map(o => { const ds = [...o.darts].sort((x, y) => val(y) - val(x)); return { darts: ds, label: ds.map(dartLabel).join(' · '), chance: o.pr / total[s] } })
     return {
-      score: s, darts, label: darts.map(dartLabel).join(' · '), certainty: b.pr / total[s],
+      score: s, darts, label: darts.map(dartLabel).join(' · '), certainty: b.pr / total[s], options,
       expected: Object.fromEntries(Object.entries(e).map(([k, v]) => [k, v / total[s]])),
     }
   })
@@ -94,16 +105,30 @@ export function estimatedStats(data) {
   const totalTurns = own.filter(t => t.mode !== 'darts' && usable(t))
   const dartTurns = own.filter(t => t.mode === 'darts' && Array.isArray(t.darts) && t.darts.length === 3 && usable(t))
 
-  const agg = list => {
+  // Bevestigde pijlen tellen precies mee, de rest naar kans.
+  const known = ds => ({
+    t20: ds.filter(d => d.n === 20 && d.m === 3).length, in20: ds.filter(d => d.n === 20 && d.m > 0).length,
+    nb: ds.filter(d => (d.n === 1 || d.n === 5) && d.m > 0).length, trebles: ds.filter(d => d.m === 3).length,
+    miss: ds.filter(d => d.m === 0).length, far: ds.filter(d => d.m > 0 && ![20, 1, 5, 12, 18].includes(d.n)).length,
+    anyT20: ds.some(d => d.n === 20 && d.m === 3) ? 1 : 0,
+  })
+  const agg = (list, useConfirmed = true) => {
     if (!list.length) return null
     const n = list.length, darts = n * 3
-    const s = k => list.reduce((a, t) => a + table[t.score].expected[k], 0)
+    const ex = t => (useConfirmed && confirmedDarts(t) ? known(confirmedDarts(t)) : table[t.score].expected)
+    const s = k => list.reduce((a, t) => a + ex(t)[k], 0)
     return {
       turns: n, darts, t20: (s('t20') / darts) * 100, in20: (s('in20') / darts) * 100, nb: (s('nb') / darts) * 100,
       trebles: (s('trebles') / darts) * 100, miss: (s('miss') / darts) * 100, far: (s('far') / darts) * 100,
-      anyT20: (s('anyT20') / n) * 100, certainty: (list.reduce((a, t) => a + table[t.score].certainty, 0) / n) * 100,
+      anyT20: (s('anyT20') / n) * 100, certainty: (list.reduce((a, t) => a + (useConfirmed && confirmedDarts(t) ? 1 : table[t.score].certainty), 0) / n) * 100,
+      confirmed: useConfirmed ? list.filter(t => confirmedDarts(t)).length : 0,
     }
   }
+  // Hoe vaak klopte het eerste voorstel als je antwoordde?
+  const answered = totalTurns.filter(t => confirmedDarts(t))
+  const picks = { first: 0, alt: 0, own: 0 }
+  for (const t of answered) picks[t.input.guessPick || 'own']++
+  const confirm = answered.length ? { n: answered.length, ...picks, firstPct: (picks.first / answered.length) * 100 } : null
   // Echte cijfers van je per-pijl beurten, om naast de schatting te leggen.
   const real = dartTurns.length ? (() => {
     const D = dartTurns.flatMap(t => t.darts), n = D.length
@@ -118,16 +143,29 @@ export function estimatedStats(data) {
   const check = dartTurns.length ? {
     turns: dartTurns.length,
     exact: (dartTurns.filter(t => sameDarts(table[t.score].darts, t.darts)).length / dartTurns.length) * 100,
-    estimate: agg(dartTurns),
+    estimate: agg(dartTurns, false),
   } : null
   // Je meest gegooide totaalscores, met de waarschijnlijke pijlen.
   const freq = {}
   for (const t of totalTurns) freq[t.score] = (freq[t.score] || 0) + 1
   const top = Object.entries(freq).sort((a, b) => b[1] - a[1] || b[0] - a[0]).slice(0, 12).map(([s, n]) => ({ ...table[Number(s)], n }))
-  return { model: { darts: model.darts, own: model.own }, estimated: agg(totalTurns), real, check, top, table, skipped: own.filter(t => t.mode !== 'darts').length - totalTurns.length }
+  return { model: { darts: model.darts, own: model.own }, estimated: agg(totalTurns), confirm, real, check, top, table, skipped: own.filter(t => t.mode !== 'darts').length - totalTurns.length }
 }
 
 // Voor één beurt (bijv. in de geschiedenis): de waarschijnlijke pijlen bij een totaal.
 export function guessDarts(score, table) {
   return score >= 0 && score <= 180 ? table[score] : null
 }
+
+// Voorstellen tijdens het spel: de tabel wordt bewaard zolang je data hetzelfde blijft.
+let cache = { data: null, extra: 0, table: null }
+export function suggestionTable(data, extraTurns = []) {
+  if (cache.table && cache.data === data && cache.extra === extraTurns.length) return cache.table
+  const x01 = new Set((data?.games || []).filter(g => g.kind === 'x01').map(g => g.id))
+  const turns = [...(data?.turns || []).filter(t => t.side === 'me' && x01.has(t.gameId)), ...extraTurns]
+  cache = { data, extra: extraTurns.length, table: scoreTable(aimModel(turns)) }
+  return cache.table
+}
+// Mag de app bij deze beurt vragen welke pijlen het waren?
+export const shouldAskDarts = t => !!t && t.mode !== 'darts' && !t.isBust && !t.isCheckout && t.dartsThrown === 3 &&
+  t.remainingBefore != null && t.remainingBefore > ESTIMATE_ABOVE && t.score >= 0 && t.score <= 180 && !t.input?.guess && !t.input?.guessSkipped

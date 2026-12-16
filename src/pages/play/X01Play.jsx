@@ -13,6 +13,8 @@ import { playerName } from '../../lib/model.js'
 import { ResultCard, dartLabelShort } from './Shared.jsx'
 import { say, callX01 } from '../../lib/caller.js'
 import { TotalPad, DartPad, FinishInfo, finishInfo, dLabel, vibrate } from './x01pads.jsx'
+import GuessPrompt from './GuessPrompt.jsx'
+import { shouldAskDarts } from '../../lib/estimate.js'
 
 const avg3 = (turns, p) => {
   const own = turns.filter(t => t.player === p)
@@ -45,6 +47,21 @@ export default function X01Play({ game, view, apply, undoLast, replace, rematch,
   const info = !view.finished && entry === 'total' && current != null ? finishInfo(remNow, raw.out, 3, raw.isIn[current]) : null
   const canEdit = t => !online && !!replace && players[t.player]?.type !== 'bot'
   const dartsInLeg = p => legTurns.filter(t => t.player === p).reduce((a, t) => a + t.dartsThrown, 0)
+
+  // Na een totaalscore boven de 100: vragen welke pijlen het waren (kan uit bij Instellingen).
+  const [askId, setAskId] = useState(null)
+  useEffect(() => {
+    const t = view.turns[view.turns.length - 1]
+    if (!t || players[t.player]?.type !== 'me') return
+    setAskId(loadPrefs().askDarts !== false && replace && !online && shouldAskDarts(t) ? t.id : null)
+  }, [view.turns.length])
+  const askTurn = askId ? view.turns.find(t => t.id === askId && shouldAskDarts(t)) : null
+  const myTurns = view.turns.filter(t => players[t.player]?.type === 'me')
+  const answerGuess = extra => {
+    const orig = game.inputs.find(i => i.id === askId)
+    setAskId(null)
+    if (orig) replace(askId, { ...orig, ...extra })
+  }
 
   // Caller + trillen na elke nieuwe beurt.
   const seen = useRef(view.turns.length)
@@ -110,6 +127,10 @@ export default function X01Play({ game, view, apply, undoLast, replace, rematch,
           <TotalPad remaining={editing.remainingBefore} rules={rulesFor(editing.remainingBefore, editing.player)} onSubmit={inp => { if (replace(editing.id, inp)) setEditing(null) }} />
           <button className="btn ghost block" onClick={() => setEditing(null)}>Annuleren</button>
         </Card>
+      ) : askTurn ? (
+        <GuessPrompt key={askTurn.id} turn={askTurn} extraTurns={myTurns}
+          onAnswer={(darts, how) => answerGuess({ guess: darts, guessPick: how })}
+          onSkip={() => answerGuess({ guessSkipped: true })} />
       ) : (
         <div className="play-input">
           {waiting ? <div className="hint center" aria-live="polite">{botTurn ? `🤖 ${names[current]} gooit…` : `⏳ ${names[current]} is aan de beurt…`}</div> : (

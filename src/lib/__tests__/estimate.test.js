@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { aimModel, scoreTable, estimatedStats } from '../estimate.js'
+import { aimModel, scoreTable, estimatedStats, shouldAskDarts } from '../estimate.js'
 
 const turn = (darts, extra = {}) => ({ side: 'me', mode: 'darts', remainingBefore: 501, darts, score: darts.reduce((a, d) => a + d.m * d.n, 0), dartsThrown: 3, gameId: 'g', ...extra })
 const S = n => ({ m: 1, n }), T = n => ({ m: 3, n })
@@ -33,7 +33,7 @@ describe('pijlen schatten uit een totaal', () => {
       turns: [
         turn([S(20), S(20), S(5)]), turn([T(20), S(20), S(1)]),
         { side: 'me', mode: 'total', remainingBefore: 501, score: 45, dartsThrown: 3, gameId: 'g' },
-        { side: 'me', mode: 'total', remainingBefore: 120, score: 45, dartsThrown: 3, gameId: 'g' },   // geen scorefase
+        { side: 'me', mode: 'total', remainingBefore: 90, score: 45, dartsThrown: 3, gameId: 'g' },   // 100 of lager: niet schatten
         { side: 'me', mode: 'total', remainingBefore: 300, score: 0, isBust: true, dartsThrown: 3, gameId: 'g' },
       ],
     }
@@ -43,5 +43,33 @@ describe('pijlen schatten uit een totaal', () => {
     expect(es.real.t20).toBeCloseTo(100 / 6)
     expect(es.check.exact).toBe(100)
     expect(es.top[0]).toMatchObject({ score: 45, n: 1 })
+  })
+  it('geeft 4 voorstellen per score, de eerste is de waarschijnlijkste', () => {
+    const t = scoreTable(aimModel([]))
+    expect(t[45].options.length).toBe(4)
+    expect(t[45].options[0].label).toBe(t[45].label)
+    expect(t[45].options[0].chance).toBeGreaterThan(t[45].options[1].chance)
+    expect(new Set(t[45].options.map(o => o.label)).size).toBe(4)
+    for (const o of t[45].options) expect(o.darts.reduce((a, d) => a + d.m * d.n, 0)).toBe(45)
+  })
+  it('blijft leren van bevestigde totaal-beurten', () => {
+    // Steeds bevestigd dat 39 = 19 · 19 · 1: dan wordt dat het eerste voorstel.
+    const conf = Array.from({ length: 60 }, () => ({ side: 'me', mode: 'total', remainingBefore: 400, score: 39, dartsThrown: 3, gameId: 'g', input: { guess: [S(19), S(19), S(1)], guessPick: 'own' } }))
+    expect(scoreTable(aimModel([]))[39].label).not.toBe('S19 · S19 · S1')
+    expect(scoreTable(aimModel(conf))[39].label).toBe('S19 · S19 · S1')
+    const es = estimatedStats({ games: [{ id: 'g', kind: 'x01' }], turns: conf })
+    expect(es.confirm).toMatchObject({ n: 60, own: 60, first: 0 })
+    expect(es.estimated.confirmed).toBe(60)
+    expect(es.estimated.t20).toBe(0)
+  })
+  it('vraagt alleen boven de 100, bij een gewone totaal-beurt', () => {
+    const t = { mode: 'total', remainingBefore: 301, score: 45, dartsThrown: 3 }
+    expect(shouldAskDarts(t)).toBe(true)
+    expect(shouldAskDarts({ ...t, remainingBefore: 100 })).toBe(false)
+    expect(shouldAskDarts({ ...t, remainingBefore: 101 })).toBe(true)
+    expect(shouldAskDarts({ ...t, isBust: true })).toBe(false)
+    expect(shouldAskDarts({ ...t, mode: 'darts' })).toBe(false)
+    expect(shouldAskDarts({ ...t, input: { guessSkipped: true } })).toBe(false)
+    expect(shouldAskDarts({ ...t, input: { guess: [S(20), S(20), S(5)] } })).toBe(false)
   })
 })

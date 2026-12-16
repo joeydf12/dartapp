@@ -25,6 +25,9 @@ function Preferences() {
     <Card title="Invoer en uitgooien">
       <div className="field"><label>Standaard invoer bij X01</label>
         <Chips value={p.entry} onChange={v => set({ entry: v })} options={[{ value: 'total', label: 'Totaal per beurt' }, { value: 'darts', label: 'Per dart' }]} /></div>
+      <div className="field" style={{ marginTop: 12 }}><label>Na een score boven de 100: vragen welke pijlen het waren</label>
+        <Chips value={p.askDarts !== false} onChange={v => set({ askDarts: v })} options={[{ value: true, label: 'Aan' }, { value: false, label: 'Uit' }]} />
+        <div className="muted small">De app stelt de waarschijnlijkste pijlen voor. Wat je bevestigt, gebruikt hij om beter te leren schatten.</div></div>
       <div className="field" style={{ marginTop: 12 }}><label>Bij totaal typ ik</label>
         <Chips value={p.typing} onChange={v => set({ typing: v })} options={[{ value: 'scored', label: 'Wat ik gooide' }, { value: 'rest', label: 'Wat er over is' }]} /></div>
       <div className="field" style={{ marginTop: 12 }}><label htmlFor="quick">Snelscores (max. 10, met spaties)</label>

@@ -112,7 +112,7 @@ function Estimated({ es }) {
       {e ? (
         <>
           <div className="muted small" style={{ marginBottom: 8 }}>
-            {e.turns} beurten die je als totaal invulde (scorefase), gemiddeld {pc(e.certainty)} zeker. Dit staat los van je echte per-pijl cijfers.
+            {e.turns} beurten die je als totaal invulde (boven de 100){e.confirmed ? `, waarvan je er ${e.confirmed} zelf bevestigde` : ''}. Gemiddeld {pc(e.certainty)} zeker. Dit staat los van je echte per-pijl cijfers.
           </div>
           <table>
             <thead><tr><th>Cijfer</th><th className="n">Geschat</th>{r && <th className="n">Echt (per pijl)</th>}</tr></thead>
@@ -140,6 +140,12 @@ function Estimated({ es }) {
       {look && <div className="tipline"><b>{look.score}</b> is bij jou waarschijnlijk <b>{look.label}</b> ({pc(look.certainty * 100)} zeker).</div>}
       {q !== '' && !look && <div className="tipline">Die score kun je niet met drie pijlen gooien.</div>}
 
+      {es.confirm && (
+        <div className="tipline">
+          Je bevestigde {es.confirm.n} beurten: het eerste voorstel klopte <b>{pc(es.confirm.firstPct)}</b> van de keren
+          ({es.confirm.first}× klopt, {es.confirm.alt}× een andere mogelijkheid, {es.confirm.own}× zelf ingevuld). Elke bevestiging maakt de schatting beter.
+        </div>
+      )}
       {es.check && (
         <div className="tipline">
           Proef op je {es.check.turns} per-pijl beurten: de schatting raadt de precieze drie pijlen in <b>{pc(es.check.exact)}</b> van de beurten.
@@ -148,9 +154,9 @@ function Estimated({ es }) {
       )}
       <details className="explain">
         <summary>Hoe wordt dit geschat?</summary>
-        <p>In de scorefase (rest boven 170) ga je ervan uit dat je op de 20 mikt. Uit {es.model.own ? `je eigen ${es.model.darts} per-pijl pijlen` : 'een standaardspeler (je hebt nog weinig per-pijl data)'} weet de app hoe vaak jij dan in de 20, 1, 5, T20 enzovoort landt.</p>
+        <p>Zolang je boven de 100 staat, gaat de app ervan uit dat je op de 20 mikt. Uit {es.model.own ? `je eigen ${es.model.darts} pijlen (per pijl ingevoerd of door jou bevestigd)` : 'een standaardspeler (je hebt nog weinig per-pijl data)'} weet de app hoe vaak jij dan in de 20, 1, 5, T20 enzovoort landt.</p>
         <p>Voor elke score zoekt hij alle combinaties van drie pijlen die samen die score geven, en kiest de waarschijnlijkste. 45 wordt zo 20 · 20 · 5. De cijfers in de tabel tellen alle mogelijke combinaties naar hun kans mee, dus een twijfelgeval als 60 (20 · 20 · 20 of T20 met twee missers) telt eerlijk half-half.</p>
-        <p>Busts, uitgooibeurten en beurten onder 171 worden niet geschat: daar mik je niet op de 20.</p>
+        <p>Busts, uitgooibeurten en beurten op 100 of lager worden niet geschat: daar mik je niet op de 20.</p><p>Na een totaalscore boven de 100 vraagt de app "Heb je dit gegooid?". Wat je bevestigt of zelf invult, telt als echte pijlen mee en leert de app hoe jij gooit. Uitzetten kan bij Instellingen.</p>
       </details>
     </Card>
   )
