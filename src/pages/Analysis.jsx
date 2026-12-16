@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react'
 import { useData } from '../lib/data.js'
 import { hundredStats, FMT } from '../lib/deepStats.js'
+import { estimatedStats } from '../lib/estimate.js'
 import { Screen, Card, Chips, go } from '../components/ui.jsx'
 
 const show = it => v => FMT[it.f](v)
@@ -12,6 +13,7 @@ export default function Analysis() {
   const [group, setGroup] = useState('all')
   const [onlyChanged, setOnlyChanged] = useState(false)
   const hs = useMemo(() => (data ? hundredStats(data) : null), [data])
+  const es = useMemo(() => (data ? estimatedStats(data) : null), [data])
   const items = useMemo(() => (hs ? hs.items.filter(x => (group === 'all' || x.group === group) && (!onlyChanged || Math.abs(x.score) >= 1)) : []), [hs, group, onlyChanged])
 
   return (
@@ -37,6 +39,8 @@ export default function Analysis() {
               </>
             )}
           </Card>
+
+          {es && <Estimated es={es} />}
 
           <Card title="Alle 100 cijfers">
             <Chips small value={group} onChange={setGroup} options={[{ value: 'all', label: 'Alles' }, ...hs.groups.map(g => ({ value: g, label: g }))]} />
@@ -91,5 +95,63 @@ function Change({ it }) {
       <span>{it.label}</span>
       <span style={{ whiteSpace: 'nowrap' }}><span className="muted small">{f(it.all)} →</span> <b>{f(it.recent)}</b> <Arrow it={it} /></span>
     </div>
+  )
+}
+
+const pc = v => (v == null ? '–' : `${Math.round(v)}%`)
+const ROWS = [['in20', 'Pijlen in de 20'], ['t20', 'Pijlen in T20'], ['nb', 'Pijlen in de 1 of 5'], ['trebles', 'Triples'], ['far', 'Ver van de 20'], ['miss', 'Naast het bord'], ['anyT20', 'Beurten met een T20']]
+
+// Geschat uit beurten die je als totaal invulde, los van je echte per-pijl cijfers.
+function Estimated({ es }) {
+  const [q, setQ] = useState('')
+  const n = Number(q)
+  const look = q !== '' && Number.isInteger(n) && n >= 0 && n <= 180 ? es.table[n] : null
+  const e = es.estimated, r = es.real
+  return (
+    <Card title="Pijlen geschat uit je totaalscores">
+      {e ? (
+        <>
+          <div className="muted small" style={{ marginBottom: 8 }}>
+            {e.turns} beurten die je als totaal invulde (scorefase), gemiddeld {pc(e.certainty)} zeker. Dit staat los van je echte per-pijl cijfers.
+          </div>
+          <table>
+            <thead><tr><th>Cijfer</th><th className="n">Geschat</th>{r && <th className="n">Echt (per pijl)</th>}</tr></thead>
+            <tbody>{ROWS.map(([k, l]) => <tr key={k}><td>{l}</td><td className="n">{pc(e[k])}</td>{r && <td className="n">{pc(r[k])}</td>}</tr>)}</tbody>
+          </table>
+        </>
+      ) : (
+        <div className="muted small">Vul je een beurt in als totaal, dan schat de app hier welke pijlen je gooide. Nu vul je alles per pijl in.</div>
+      )}
+
+      {es.top.length > 0 && (
+        <>
+          <div className="muted small" style={{ margin: '12px 0 4px' }}>Je meest gegooide totaalscores</div>
+          <table>
+            <thead><tr><th>Score</th><th>Waarschijnlijk</th><th className="n">Zeker</th></tr></thead>
+            <tbody>{es.top.map(t => <tr key={t.score}><td><b>{t.score}</b> <span className="muted small">{t.n}×</span></td><td>{t.label}</td><td className="n">{pc(t.certainty * 100)}</td></tr>)}</tbody>
+          </table>
+        </>
+      )}
+
+      <label className="field" style={{ marginTop: 12, display: 'block' }}>
+        <span className="muted small">Probeer een score</span>
+        <input type="number" inputMode="numeric" min={0} max={180} value={q} onChange={ev => setQ(ev.target.value)} placeholder="bijv. 45" aria-label="Score om te schatten" style={{ width: '100%' }} />
+      </label>
+      {look && <div className="tipline"><b>{look.score}</b> is bij jou waarschijnlijk <b>{look.label}</b> ({pc(look.certainty * 100)} zeker).</div>}
+      {q !== '' && !look && <div className="tipline">Die score kun je niet met drie pijlen gooien.</div>}
+
+      {es.check && (
+        <div className="tipline">
+          Proef op je {es.check.turns} per-pijl beurten: de schatting raadt de precieze drie pijlen in <b>{pc(es.check.exact)}</b> van de beurten.
+          Over veel beurten samen ligt hij dicht bij de echte cijfers (T20 geschat {pc(es.check.estimate.t20)}, echt {pc(r?.t20)}).
+        </div>
+      )}
+      <details className="explain">
+        <summary>Hoe wordt dit geschat?</summary>
+        <p>In de scorefase (rest boven 170) ga je ervan uit dat je op de 20 mikt. Uit {es.model.own ? `je eigen ${es.model.darts} per-pijl pijlen` : 'een standaardspeler (je hebt nog weinig per-pijl data)'} weet de app hoe vaak jij dan in de 20, 1, 5, T20 enzovoort landt.</p>
+        <p>Voor elke score zoekt hij alle combinaties van drie pijlen die samen die score geven, en kiest de waarschijnlijkste. 45 wordt zo 20 · 20 · 5. De cijfers in de tabel tellen alle mogelijke combinaties naar hun kans mee, dus een twijfelgeval als 60 (20 · 20 · 20 of T20 met twee missers) telt eerlijk half-half.</p>
+        <p>Busts, uitgooibeurten en beurten onder 171 worden niet geschat: daar mik je niet op de 20.</p>
+      </details>
+    </Card>
   )
 }
