@@ -58,6 +58,11 @@ export default function Home({ user }) {
         <button className="qs" onClick={() => quickStart('cricket', 'solo')}><b>Cricket</b><span>solo</span></button>
       </div>
 
+      <div className="quickstart two" style={{ marginTop: 12 }} aria-label="Analyse">
+        <button className="qs" onClick={() => go('/analysis')}><b>📊 Analyse</b><span>wat valt op in je spel</span></button>
+        <button className="qs" onClick={() => go('/doubles')}><b>🎯 Dubbels</b><span>pogingen en raak</span></button>
+      </div>
+
       {prof ? (
         <Card title="Jouw X01" right={<button className="btn ghost small" onClick={() => go('/stats')}>Alles ›</button>}>
           <div className="stats-grid four">

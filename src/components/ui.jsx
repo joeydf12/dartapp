@@ -11,7 +11,7 @@ const NAV = [
 ]
 
 export function BottomNav() {
-  const here = current()
+  const c = current(), here = c === '/doubles' || c === '/analysis' ? '/stats' : c
   return (
     <nav className="bottomnav" aria-label="Hoofdmenu">
       {NAV.map(n => (

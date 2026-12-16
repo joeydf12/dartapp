@@ -12,6 +12,8 @@ import { api } from '../lib/api.js'
 import Play from '../pages/Play.jsx'
 import Stats from '../pages/Stats.jsx'
 import Online from '../pages/Online.jsx'
+import Doubles from '../pages/Doubles.jsx'
+import Analysis from '../pages/Analysis.jsx'
 import { newGame, toPayload, withInput } from '../lib/model.js'
 import { saveActive, loadActive } from '../lib/store.js'
 
@@ -220,6 +222,48 @@ describe("statistieken: Bob's 27 officieel en doorspelen", () => {
     expect(screen.getByText('Dubbels: training en wedstrijd')).toBeTruthy()
     expect(screen.getByText('Dubbels per week')).toBeTruthy()
     expect(screen.getAllByText('af bij D5').length).toBeGreaterThan(0)   // officieel: 5× mis → af op D5
+  })
+})
+
+describe('schermen: dubbels en analyse', () => {
+  const T = (m, n) => ({ m, n })
+  const x01 = at => {
+    let g = newGame({ kind: 'x01', mode: 'solo', config: { startScore: 101, legs: 1, doubleOut: true, starter: 'me', entry: 'darts' } })
+    g = withInput(g, { mode: 'darts', darts: [T(3, 20), T(1, 1), T(0, 0)] })      // 101 → 40
+    g = withInput(g, { mode: 'darts', darts: [T(1, 20), T(0, 0), T(2, 10)] })      // S20 → 20, mis, D10 raak
+    g.startedAt = g.finishedAt = at
+    return toPayload(g)
+  }
+  const bobs = at => {
+    let g = newGame({ kind: 'bobs27', mode: 'solo', config: { starter: 'me', playOn: true } })
+    for (let i = 0; i < 21; i++) g = withInput(g, { hits: i % 2 })
+    g.startedAt = g.finishedAt = at
+    return toPayload(g)
+  }
+  const load = ps => api.getData.mockResolvedValue({ games: ps.map(p => p.game), turns: ps.flatMap(p => p.turns.map(t => ({ ...t, gameId: p.game.id }))) })
+
+  it('dubbelspagina toont pogingen en raak per dubbel, wedstrijd en training', async () => {
+    load([x01(new Date().toISOString()), bobs(new Date().toISOString())])
+    vi.useRealTimers()
+    render(<Doubles user={user} />)
+    expect(await screen.findByText('Alle dubbels: pogingen en raak')).toBeTruthy()
+    expect(screen.getByText('in wedstrijden')).toBeTruthy()
+    expect(screen.getByText('Hoe je de dubbel mist')).toBeTruthy()
+    fireEvent.click(btn('Training'))
+    expect((await screen.findAllByText(/1× Bob's 27/)).length).toBeGreaterThan(0)
+    expect(screen.queryByText('in wedstrijden')).toBeNull()
+  })
+  it('analyse toont 100 genummerde cijfers', async () => {
+    load(Array.from({ length: 7 }, (_, i) => x01(new Date(Date.now() - (7 - i) * 864e5).toISOString())))
+    vi.useRealTimers()
+    render(<Analysis user={user} />)
+    expect(await screen.findByText('Alle 100 cijfers')).toBeTruthy()
+    expect(screen.getByText('Gemiddelde (3 pijlen)')).toBeTruthy()
+    expect(screen.getByText('100')).toBeTruthy()
+    expect(screen.getByText(/Wat valt op in je laatste 5/)).toBeTruthy()
+    fireEvent.click(btn('Dubbels'))
+    expect(screen.getByText('D10 raak')).toBeTruthy()
+    expect(screen.queryByText('Gemiddelde (3 pijlen)')).toBeNull()
   })
 })
 

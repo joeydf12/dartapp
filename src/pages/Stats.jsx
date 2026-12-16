@@ -38,6 +38,12 @@ export default function Stats({ user }) {
       {err && <div className={data ? 'banner' : 'err'}>{err}</div>}
       {!data && !err && <div className="skeleton" aria-label="Laden" />}
       {prof && <ProfileHero user={user} p={prof} />}
+      {data && (
+        <div className="quickstart two" aria-label="Diepere analyse">
+          <button className="qs" onClick={() => go('/analysis')}><b>📊 Analyse</b><span>100 cijfers · wat valt op</span></button>
+          <button className="qs" onClick={() => go('/doubles')}><b>🎯 Dubbels</b><span>pogingen en raak per dubbel</span></button>
+        </div>
+      )}
 
       {data && (
         <>
