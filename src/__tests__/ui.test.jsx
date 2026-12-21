@@ -249,7 +249,15 @@ describe('scherm: welke pijlen gooide je (na een totaalscore)', () => {
     fireEvent.click(btn(/Vul zelf in/))
     fireEvent.click(btn('Treble')); fireEvent.click(btn('T5'))
     fireEvent.click(btn('15')); fireEvent.click(btn('15'))
-    expect(lastInput()).toMatchObject({ guessPick: 'own', guess: [{ m: 3, n: 5 }, { m: 1, n: 15 }, { m: 1, n: 15 }] })
+    expect(lastInput()).toMatchObject({ guessPick: 'own', guess: [{ m: 3, n: 5 }, { m: 1, n: 15 }, { m: 1, n: 15 }], guessRejected: [{ m: 1, n: 20 }, { m: 1, n: 20 }, { m: 1, n: 5 }] })
+  })
+  it('klopt niet en dan overslaan: de app onthoudt wat niet klopte', () => {
+    x01()
+    fireEvent.click(btn('45'))
+    fireEvent.click(btn(/Klopt niet/))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Overslaan' })[0])
+    expect(lastInput()).toMatchObject({ guessSkipped: true, guessRejected: [{ m: 1, n: 20 }, { m: 1, n: 20 }, { m: 1, n: 5 }] })
+    expect(lastInput().guess).toBeUndefined()
   })
   it('zelf invullen moet optellen tot de score', () => {
     x01()

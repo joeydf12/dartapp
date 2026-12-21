@@ -48,7 +48,14 @@ const AIM19_PRIOR = 0.05, AIM19_WEIGHT = 20   // vooraf: 1 op 20 beurten op de 1
 
 // Waar landen jouw pijlen als je op de 20 mikt, en hoe vaak mik je op de 19?
 // Uit je eigen per-pijl beurten in de scorefase en je bevestigde totaal-beurten.
-export function aimModel(turns, priorWeight = 40) {
+// Hoe zwaar een bekende beurt telt. Een "Klopt" op het eerste voorstel bevestigt vooral wat
+// de app al dacht (en is soms een snelle tik); een correctie zegt juist iets nieuws.
+// Getest op echte beurten: correcties ×3 en "Klopt" ×0,5 maakt het eerste voorstel bij
+// lastige scores vaker goed, zonder dat het elders slechter wordt.
+export const WEIGHTS = { darts: 1, first: 0.5, corrected: 3 }
+const turnWeight = (t, w) => (t.mode === 'darts' ? w.darts : t.input?.guessPick === 'first' ? w.first : w.corrected)
+
+export function aimModel(turns, priorWeight = 40, weights = WEIGHTS) {
   const rows = []
   for (const t of turns) {
     if (t.side && t.side !== 'me') continue
@@ -57,9 +64,10 @@ export function aimModel(turns, priorWeight = 40) {
     const ds = t.mode === 'darts' && Array.isArray(t.darts) ? t.darts : confirmedDarts(t)
     if (!ds) continue
     const r = ds.map(d => IDX[key(d)]).filter(i => i != null)
-    if (r.length) rows.push(r)
+    const wt = turnWeight(t, weights)
+    if (r.length && wt > 0) rows.push(Object.assign(r, { wt }))
   }
-  const n = rows.reduce((a, r) => a + r.length, 0)
+  const n = rows.reduce((a, r) => a + r.length * r.wt, 0)
   // Je eigen data, aangevuld met de standaard (telt als priorWeight pijlen), en een
   // heel klein beetje kans op alles zodat elke score te verklaren is.
   const tiny = 0.0005
@@ -74,19 +82,40 @@ export function aimModel(turns, priorWeight = 40) {
       let a = 1 - w19, b = w19
       for (const i of r) { a *= p[i]; b *= p[TO19[i]] }
       const g = a + b > 0 ? b / (a + b) : 0
-      g19 += g
-      for (const i of r) { c[i] += 1 - g; c[TO19[i]] += g }
+      g19 += g * r.wt
+      for (const i of r) { c[i] += (1 - g) * r.wt; c[TO19[i]] += g * r.wt }
     }
     p = norm(c)
-    if (rows.length) w19 = (g19 + AIM19_PRIOR * AIM19_WEIGHT) / (rows.length + AIM19_WEIGHT)
+    if (rows.length) w19 = (g19 + AIM19_PRIOR * AIM19_WEIGHT) / (rows.reduce((a, r) => a + r.wt, 0) + AIM19_WEIGHT)
   }
   return { p, w19, darts: n, own: n >= 60 }
+}
+
+// ── Geheugen per score ────────────────────────────────────────────────────────
+// Naast de spreiding onthoudt de app per totaalscore wat het écht was en wat je
+// afwees: "bij 33 was het vaak 20 · 12 · 1, en 20 · 5 · 8 klopte niet". Een
+// bevestiging maakt die combinatie bij die score waarschijnlijker, een afwijzing
+// minder waarschijnlijk (maar nooit onmogelijk: je kunt het ooit wél gooien).
+export const MEMORY = { boost: 0.3, reject: 0.5 }
+const comboKey = ds => ds.map(key).sort().join('|')
+export function guessMemory(turns, weights = WEIGHTS) {
+  const mem = {}
+  for (const t of turns) {
+    if (t.side && t.side !== 'me') continue
+    if (!scoringTurn(t) || t.isBust || t.isCheckout || t.dartsThrown !== 3) continue
+    const e = (mem[t.score] ||= {})
+    const ds = t.mode === 'darts' && Array.isArray(t.darts) && t.darts.length === 3 ? t.darts : confirmedDarts(t)
+    if (ds) (e[comboKey(ds)] ||= { c: 0, r: 0 }).c += turnWeight(t, weights)
+    const rej = Array.isArray(t.input?.guessRejected) && t.input.guessRejected.length === 3 ? t.input.guessRejected : null
+    if (rej && (!ds || comboKey(rej) !== comboKey(ds))) (e[comboKey(rej)] ||= { c: 0, r: 0 }).r++
+  }
+  return mem
 }
 
 // Voor elke totaalscore (0–180): de waarschijnlijkste drie pijlen, hoe zeker dat is,
 // en de verwachte aantallen per soort pijl.
 export const OPTIONS = 6   // eerste voorstel + 5 andere mogelijkheden
-export function scoreTable(model) {
+export function scoreTable(model, memory = null) {
   const P = model.p, N = OUTCOMES.length, w = model.w19 || 0
   const best = Array(181).fill(null), total = Array(181).fill(0)
   const top = Array.from({ length: 181 }, () => [])   // de OPTIONS waarschijnlijkste combinaties
@@ -96,7 +125,9 @@ export function scoreTable(model) {
     const s = val(a) + val(b) + val(c)
     // Kans op deze drie (in willekeurige volgorde): product × aantal volgordes.
     const perms = i === j && j === k ? 1 : i === j || j === k ? 3 : 6
-    const pr = ((1 - w) * P[i] * P[j] * P[k] + (w ? w * P[TO19[i]] * P[TO19[j]] * P[TO19[k]] : 0)) * perms
+    let pr = ((1 - w) * P[i] * P[j] * P[k] + (w ? w * P[TO19[i]] * P[TO19[j]] * P[TO19[k]] : 0)) * perms
+    const ms = memory?.[s]
+    if (ms) { const e = ms[comboKey([a, b, c])]; if (e) pr *= (1 + MEMORY.boost * e.c) * Math.pow(MEMORY.reject, e.r) }
     total[s] += pr
     if (!best[s] || pr > best[s].pr) best[s] = { pr, darts: [a, b, c] }
     const tl = top[s]
@@ -140,7 +171,7 @@ export function estimatedStats(data) {
   const x01 = new Set((data?.games || []).filter(g => g.kind === 'x01').map(g => g.id))
   const own = turns.filter(t => x01.has(t.gameId))
   const model = aimModel(own)
-  const table = scoreTable(model)
+  const table = scoreTable(model, guessMemory(own))
   const usable = t => !t.isBust && !t.isCheckout && t.dartsThrown === 3 && scoringTurn(t) && t.score >= 0 && t.score <= 180 && table[t.score]
   const totalTurns = own.filter(t => t.mode !== 'darts' && usable(t))
   const dartTurns = own.filter(t => t.mode === 'darts' && Array.isArray(t.darts) && t.darts.length === 3 && usable(t))
@@ -203,7 +234,7 @@ export function suggestionTable(data, extraTurns = []) {
   if (cache.table && cache.data === data && cache.extra === extraTurns.length) return cache.table
   const x01 = new Set((data?.games || []).filter(g => g.kind === 'x01').map(g => g.id))
   const turns = [...(data?.turns || []).filter(t => t.side === 'me' && x01.has(t.gameId)), ...extraTurns]
-  cache = { data, extra: extraTurns.length, table: scoreTable(aimModel(turns)) }
+  cache = { data, extra: extraTurns.length, table: scoreTable(aimModel(turns), guessMemory(turns)) }
   return cache.table
 }
 // Mag de app bij deze beurt vragen welke pijlen het waren?

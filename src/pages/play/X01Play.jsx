@@ -129,8 +129,8 @@ export default function X01Play({ game, view, apply, undoLast, replace, rematch,
         </Card>
       ) : askTurn ? (
         <GuessPrompt key={askTurn.id} turn={askTurn} extraTurns={myTurns}
-          onAnswer={(darts, how) => answerGuess({ guess: darts, guessPick: how })}
-          onSkip={() => answerGuess({ guessSkipped: true })} />
+          onAnswer={(darts, how, rejected) => answerGuess({ guess: darts, guessPick: how, ...(rejected ? { guessRejected: rejected } : {}) })}
+          onSkip={rejected => answerGuess({ guessSkipped: true, ...(rejected ? { guessRejected: rejected } : {}) })} />
       ) : (
         <div className="play-input">
           {waiting ? <div className="hint center" aria-live="polite">{botTurn ? `🤖 ${names[current]} gooit…` : `⏳ ${names[current]} is aan de beurt…`}</div> : (

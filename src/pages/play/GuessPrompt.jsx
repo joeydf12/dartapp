@@ -1,6 +1,7 @@
 // Na een totaalscore boven de 100: "Heb je dit gegooid?" met de waarschijnlijkste
 // drie pijlen. Klopt niet → vijf andere mogelijkheden, of zelf invullen. Overslaan mag altijd.
-// Wat je bevestigt, gebruikt de app om beter te leren schatten.
+// Wat je bevestigt, gebruikt de app om beter te leren schatten; correcties tellen zwaarder,
+// en wat je afwijst stelt hij bij die score minder snel voor.
 import React, { useMemo, useState } from 'react'
 import { Card } from '../../components/ui.jsx'
 import { cachedData } from '../../lib/data.js'
@@ -18,8 +19,11 @@ export default function GuessPrompt({ turn, extraTurns, onAnswer, onSkip }) {
   if (!row) return null
   const first = row.options[0], alts = row.options.slice(1)
   const pct = c => (c < 0.01 ? '<1%' : `${Math.round(c * 100)}%`)
-  const pick = (ds, how) => { vibrate(15); onAnswer(clean(ds), how) }
-  const skip = <button className="btn ghost block" onClick={onSkip}>Overslaan</button>
+  // Na "Klopt niet" weet de app dat het eerste voorstel fout was, ook als je daarna overslaat.
+  const rejected = step === 'ask' ? null : clean(first.darts)
+  const pick = (ds, how) => { vibrate(15); onAnswer(clean(ds), how, how === 'first' ? null : clean(first.darts)) }
+  const skipNow = () => onSkip(rejected)
+  const skip = <button className="btn ghost block" onClick={skipNow}>Overslaan</button>
 
   return (
     <Card title={`Je gooide ${turn.score}`} className="ask guess">
@@ -47,11 +51,11 @@ export default function GuessPrompt({ turn, extraTurns, onAnswer, onSkip }) {
           <button className="btn block" onClick={() => setStep('own')}>✏️ Vul zelf in</button>
           <div className="row" style={{ gap: 8 }}>
             <button className="btn ghost" style={{ flex: 1 }} onClick={() => setStep('ask')}>‹ Terug</button>
-            <button className="btn ghost" style={{ flex: 1 }} onClick={onSkip}>Overslaan</button>
+            <button className="btn ghost" style={{ flex: 1 }} onClick={skipNow}>Overslaan</button>
           </div>
         </>
       )}
-      {step === 'own' && <OwnDarts score={turn.score} onDone={ds => pick(ds, 'own')} onBack={() => setStep('alts')} onSkip={onSkip} />}
+      {step === 'own' && <OwnDarts score={turn.score} onDone={ds => pick(ds, 'own')} onBack={() => setStep('alts')} onSkip={skipNow} />}
     </Card>
   )
 }

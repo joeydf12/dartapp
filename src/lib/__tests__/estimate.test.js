@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { aimModel, scoreTable, estimatedStats, shouldAskDarts, TO19, OUTCOMES, knownDarts } from '../estimate.js'
+import { aimModel, scoreTable, estimatedStats, shouldAskDarts, TO19, OUTCOMES, knownDarts, guessMemory } from '../estimate.js'
 
 const turn = (darts, extra = {}) => ({ side: 'me', mode: 'darts', remainingBefore: 501, darts, score: darts.reduce((a, d) => a + d.m * d.n, 0), dartsThrown: 3, gameId: 'g', ...extra })
 const S = n => ({ m: 1, n }), T = n => ({ m: 3, n })
@@ -95,5 +95,21 @@ describe('pijlen schatten uit een totaal', () => {
     expect(knownDarts(turn([S(20), S(12), S(1)])).length).toBe(3)
     expect(knownDarts({ mode: 'total', input: { guess: [S(20), S(12), S(1)] } }).length).toBe(3)
     expect(knownDarts({ mode: 'total', input: {} })).toEqual([])
+  })
+  it('leert van "Klopt niet": afgewezen minder snel, correcties zwaarder', () => {
+    const tot = (score, input) => ({ side: 'me', mode: 'total', remainingBefore: 400, score, dartsThrown: 3, gameId: 'g', input })
+    // 44: eerst 20 · 20 · 4. Twee keer afgewezen: dan niet meer als eerste voorstel, maar wel nog te kiezen.
+    const base = scoreTable(aimModel([]))[44]
+    expect(base.label).toBe('S20 · S20 · S4')
+    const rej = Array.from({ length: 2 }, () => tot(44, { guessSkipped: true, guessRejected: base.darts }))
+    const t1 = scoreTable(aimModel(rej), guessMemory(rej))[44]
+    expect(t1.label).not.toBe(base.label)
+    expect(t1.options.some(o => o.label === base.label)).toBe(true)
+    // Twee keer zelf 20 · 12 · 12 ingevuld bij 44 (en 20 · 20 · 4 afgewezen): dat wordt het eerste voorstel.
+    const own = Array.from({ length: 2 }, () => tot(44, { guess: [S(20), S(12), S(12)], guessPick: 'own', guessRejected: base.darts }))
+    expect(scoreTable(aimModel(own), guessMemory(own))[44].label).toBe('S20 · S12 · S12')
+    // Een correctie telt zwaarder dan "Klopt".
+    const m = guessMemory([tot(33, { guess: [S(20), S(12), S(1)], guessPick: 'own' }), tot(33, { guess: [S(20), S(5), S(8)], guessPick: 'first' })])
+    expect(m[33]['1-1|1-12|1-20'].c).toBeGreaterThan(m[33]['1-20|1-5|1-8'].c)
   })
 })
