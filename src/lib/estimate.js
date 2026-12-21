@@ -8,6 +8,15 @@
 // De schattingen blijven gescheiden van je echte per-pijl cijfers. Voor de
 // cijfers gebruiken we de verwachte aantallen (gewogen over alle mogelijke
 // combinaties), voor de weergave de waarschijnlijkste combinatie.
+//
+// Niet elke beurt is op de 20: soms wijk je uit naar de 19 (bijv. als de T20
+// geblokkeerd is). Daarom rekent het model met twee soorten beurten: op de 20,
+// of op de 19 met dezelfde spreiding (zelfde kant op voor jou als werper). Hoe
+// vaak je naar de 19 gaat, leert het uit je eigen pijlen.
+//
+// Volgorde: bij een geschatte of bevestigde beurt weet de app WELKE drie pijlen
+// het waren, niet in welke volgorde. Zulke pijlen tellen dus mee voor "waar landen
+// je pijlen" (vakken, T20, 12 …), maar nooit voor pijl 1/2/3 of reeksen.
 import { dartLabel } from './darts/rules.js'
 
 // Alle mogelijke uitkomsten van één pijl.
@@ -25,46 +34,73 @@ const PRIOR = { '1-20': 0.36, '3-20': 0.06, '2-20': 0.01, '1-1': 0.15, '1-5': 0.
 // Schatten (en ernaar vragen) doen we alleen als je boven de 100 staat: daar mik je op de 20.
 export const ESTIMATE_ABOVE = 100
 const scoringTurn = t => t.remainingBefore == null || t.remainingBefore > ESTIMATE_ABOVE
-// Pijlen die je zelf bevestigde of invulde bij een totaal-beurt.
+// Pijlen die je zelf bevestigde of invulde bij een totaal-beurt. Let op: zonder volgorde.
 export const confirmedDarts = t => (Array.isArray(t.input?.guess) && t.input.guess.length === 3 ? t.input.guess : null)
 
-// Waar landen jouw pijlen als je op de 20 mikt? Uit je eigen per-pijl beurten in de scorefase.
+// Bord, met de klok mee vanaf de 20. Op de 19 (onderaan) is jouw links en rechts
+// gespiegeld ten opzichte van de 20: een pijl die op de 20 in de 5 valt, valt op de 19 in de 7.
+const RING = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5]
+const IDX = Object.fromEntries(OUTCOMES.map((d, i) => [key(d), i]))
+const mirror19 = n => RING[(((11 - RING.indexOf(n)) % 20) + 20) % 20]
+// TO19[i]: de uitkomst op de 19 die hoort bij uitkomst i op de 20 (en andersom: het is zijn eigen omgekeerde).
+export const TO19 = OUTCOMES.map(d => (d.n >= 1 && d.n <= 20 ? IDX[key({ m: d.m, n: mirror19(d.n) })] : IDX[key(d)]))
+const AIM19_PRIOR = 0.05, AIM19_WEIGHT = 20   // vooraf: 1 op 20 beurten op de 19, telt als 20 beurten
+
+// Waar landen jouw pijlen als je op de 20 mikt, en hoe vaak mik je op de 19?
+// Uit je eigen per-pijl beurten in de scorefase en je bevestigde totaal-beurten.
 export function aimModel(turns, priorWeight = 40) {
-  const counts = {}
-  let n = 0
+  const rows = []
   for (const t of turns) {
     if (t.side && t.side !== 'me') continue
     if (!scoringTurn(t)) continue
     // Echte per-pijl beurten én totaal-beurten waarvan jij de pijlen bevestigde: zo blijft de app leren.
     const ds = t.mode === 'darts' && Array.isArray(t.darts) ? t.darts : confirmedDarts(t)
     if (!ds) continue
-    for (const d of ds) { counts[key(d)] = (counts[key(d)] || 0) + 1; n++ }
+    const r = ds.map(d => IDX[key(d)]).filter(i => i != null)
+    if (r.length) rows.push(r)
   }
+  const n = rows.reduce((a, r) => a + r.length, 0)
   // Je eigen data, aangevuld met de standaard (telt als priorWeight pijlen), en een
   // heel klein beetje kans op alles zodat elke score te verklaren is.
   const tiny = 0.0005
-  const raw = OUTCOMES.map(d => (counts[key(d)] || 0) + priorWeight * (PRIOR[key(d)] || 0) + tiny * (n + priorWeight))
-  const total = raw.reduce((a, b) => a + b, 0)
-  return { p: raw.map(x => x / total), darts: n, own: n >= 60 }
+  const prior = OUTCOMES.map(d => priorWeight * (PRIOR[key(d)] || 0) + tiny * (n + priorWeight))
+  const norm = raw => { const tot = raw.reduce((a, b) => a + b, 0); return raw.map(x => x / tot) }
+  let p = norm(prior), w19 = rows.length ? AIM19_PRIOR : 0
+  // EM: per beurt de kans dat hij op de 19 was, daarmee de spreiding en w19 opnieuw schatten.
+  for (let it = 0; it < (rows.length ? 25 : 1); it++) {
+    const c = prior.slice()
+    let g19 = 0
+    for (const r of rows) {
+      let a = 1 - w19, b = w19
+      for (const i of r) { a *= p[i]; b *= p[TO19[i]] }
+      const g = a + b > 0 ? b / (a + b) : 0
+      g19 += g
+      for (const i of r) { c[i] += 1 - g; c[TO19[i]] += g }
+    }
+    p = norm(c)
+    if (rows.length) w19 = (g19 + AIM19_PRIOR * AIM19_WEIGHT) / (rows.length + AIM19_WEIGHT)
+  }
+  return { p, w19, darts: n, own: n >= 60 }
 }
 
 // Voor elke totaalscore (0–180): de waarschijnlijkste drie pijlen, hoe zeker dat is,
 // en de verwachte aantallen per soort pijl.
+export const OPTIONS = 6   // eerste voorstel + 5 andere mogelijkheden
 export function scoreTable(model) {
-  const P = model.p, N = OUTCOMES.length
+  const P = model.p, N = OUTCOMES.length, w = model.w19 || 0
   const best = Array(181).fill(null), total = Array(181).fill(0)
-  const top = Array.from({ length: 181 }, () => [])   // de 4 waarschijnlijkste combinaties
+  const top = Array.from({ length: 181 }, () => [])   // de OPTIONS waarschijnlijkste combinaties
   const exp = Array.from({ length: 181 }, () => ({ t20: 0, in20: 0, nb: 0, trebles: 0, miss: 0, far: 0, anyT20: 0 }))
   for (let i = 0; i < N; i++) for (let j = i; j < N; j++) for (let k = j; k < N; k++) {
     const a = OUTCOMES[i], b = OUTCOMES[j], c = OUTCOMES[k]
     const s = val(a) + val(b) + val(c)
     // Kans op deze drie (in willekeurige volgorde): product × aantal volgordes.
     const perms = i === j && j === k ? 1 : i === j || j === k ? 3 : 6
-    const pr = P[i] * P[j] * P[k] * perms
+    const pr = ((1 - w) * P[i] * P[j] * P[k] + (w ? w * P[TO19[i]] * P[TO19[j]] * P[TO19[k]] : 0)) * perms
     total[s] += pr
     if (!best[s] || pr > best[s].pr) best[s] = { pr, darts: [a, b, c] }
     const tl = top[s]
-    if (tl.length < 4 || pr > tl[tl.length - 1].pr) { tl.push({ pr, darts: [a, b, c] }); tl.sort((x, y) => y.pr - x.pr); if (tl.length > 4) tl.pop() }
+    if (tl.length < OPTIONS || pr > tl[tl.length - 1].pr) { tl.push({ pr, darts: [a, b, c] }); tl.sort((x, y) => y.pr - x.pr); if (tl.length > OPTIONS) tl.pop() }
     const e = exp[s], ds = [a, b, c]
     for (const d of ds) {
       if (d.n === 20 && d.m === 3) e.t20 += pr
@@ -87,6 +123,10 @@ export function scoreTable(model) {
     }
   })
 }
+
+// Alle pijlen van een beurt waarvan bekend is waar ze landden: echt per pijl ingevoerd,
+// of bevestigd bij een totaal. Alleen voor tellingen per vak; de volgorde zegt niets.
+export const knownDarts = t => (t.mode === 'darts' && Array.isArray(t.darts) ? t.darts : confirmedDarts(t)) || []
 
 const sameDarts = (a, b) => {
   const k = ds => ds.map(key).sort().join('|')
@@ -149,7 +189,7 @@ export function estimatedStats(data) {
   const freq = {}
   for (const t of totalTurns) freq[t.score] = (freq[t.score] || 0) + 1
   const top = Object.entries(freq).sort((a, b) => b[1] - a[1] || b[0] - a[0]).slice(0, 12).map(([s, n]) => ({ ...table[Number(s)], n }))
-  return { model: { darts: model.darts, own: model.own }, estimated: agg(totalTurns), confirm, real, check, top, table, skipped: own.filter(t => t.mode !== 'darts').length - totalTurns.length }
+  return { model: { darts: model.darts, own: model.own, w19: model.w19 }, estimated: agg(totalTurns), confirm, real, check, top, table, skipped: own.filter(t => t.mode !== 'darts').length - totalTurns.length }
 }
 
 // Voor één beurt (bijv. in de geschiedenis): de waarschijnlijke pijlen bij een totaal.

@@ -29,7 +29,7 @@ export const clearActive = () => { try { localStorage.removeItem(key(ACTIVE)) } 
 export const DEFAULT_QUICK = [0, 26, 41, 45, 60, 81, 85, 100, 140, 180]
 export const loadPrefs = () => ({
   entry: 'total', startScore: 501, legs: 1, doubleOut: true, botLevel: 5,
-  quick: DEFAULT_QUICK, favDouble: null, typing: 'scored', sound: false, ...read(PREFS, {}),
+  quick: DEFAULT_QUICK, favDouble: 16, typing: 'scored', sound: false, ...read(PREFS, {}),
 })
 export const savePrefs = p => write(PREFS, { ...loadPrefs(), ...p })
 

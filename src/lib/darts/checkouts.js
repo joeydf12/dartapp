@@ -23,7 +23,8 @@ const FIRST_PREF = [
 
 const pts = d => d.m * d.n
 const finishDart = r => (r === 50 ? { m: 2, n: 25 } : { m: 2, n: r / 2 })
-// Favoriete dubbel (instelling) gaat vóór de standaardvolgorde.
+// Favoriete dubbel (instelling) gaat vóór de standaardvolgorde. In de app staat hij standaard
+// op D16 (zie store.js); zonder instelling geldt de gewone volgorde.
 let favourite = null
 export function setFavouriteDouble(n) { favourite = Number.isInteger(n) ? n : null }
 const doubleRank = r => {
@@ -33,15 +34,34 @@ const doubleRank = r => {
 }
 
 function twoDart(rem) {
+  return twoDartBest(rem)?.route || null
+}
+function twoDartBest(rem) {
   let best = null
   for (const [i, d] of SETUP_PREF.entries()) {
     const r = rem - pts(d)
     if (r < 2 || !isOnDouble(r)) continue
-    // Single-opzet wint altijd van treble; binnen een soort telt de dubbel het zwaarst.
-    const key = (d.m === 1 ? 0 : 1000) + doubleRank(r) * 50 + i
-    if (!best || key < best.key) best = { key, route: [d, finishDart(r)] }
+    // Single-opzet wint van treble, treble van een dubbel als opzet; uitgooien op de bull pas als
+    // het niet anders kan. Binnen een soort telt de dubbel het zwaarst.
+    const key = (d.m === 1 ? 0 : d.m === 3 || d.n === 25 ? 1000 : 2000) + (r === 50 ? 1500 : 0) + doubleRank(r) * 50 + i
+    if (!best || key < best.key) best = { key, single: d.m === 1, route: [d, finishDart(r)] }
   }
-  return best?.route || null
+  return best
+}
+
+const endsOnFavourite = route => !!favourite && !!route && route[route.length - 1].n === favourite
+// Voor een 3-darts finish: kan een andere zware eerste pijl je naar je favoriete dubbel brengen,
+// met een single als opzet (of meteen op de dubbel)? Dan liever die route.
+const FAV_FIRST = [20, 19, 18, 17, 16].map(n => ({ m: 3, n }))
+function favouriteThree(remaining) {
+  for (const d of FAV_FIRST) {
+    const r = remaining - pts(d)
+    if (r < 2) continue
+    if (isOnDouble(r) && (r === 50 ? 25 : r / 2) === favourite) return [d, finishDart(r)]
+    const two = twoDartBest(r)
+    if (two?.single && endsOnFavourite(two.route)) return [d, ...two.route]
+  }
+  return null
 }
 
 export function checkoutRoute(remaining, dartsLeft = 3) {
@@ -52,6 +72,8 @@ export function checkoutRoute(remaining, dartsLeft = 3) {
     if (two) return two
   }
   if (dartsLeft >= 3) {
+    const fav = favourite ? favouriteThree(remaining) : null
+    if (fav) return fav
     for (const d of FIRST_PREF) {
       const r = remaining - pts(d)
       if (r < 2) continue

@@ -8,6 +8,7 @@
 import { computePlayerStats } from './darts/stats.js'
 import { isOnDouble, doubleTarget } from './darts/rules.js'
 import { engineTurn, outModeOf, bobsSurvived } from './statsAgg.js'
+import { knownDarts } from './estimate.js'
 
 const sum = (arr, f = x => x) => arr.reduce((a, x) => a + (f(x) || 0), 0)
 const mean = arr => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null)
@@ -208,14 +209,18 @@ function x01Metrics(games, tbg) {
   const exact = {}; for (const t of ok) exact[t.score] = (exact[t.score] || 0) + 1
   const most = Object.entries(exact).filter(([v]) => Number(v) > 0).sort((a, b) => b[1] - a[1])[0]
 
-  // Per pijl (alleen beurten die per pijl zijn ingevoerd), in de scorefase.
+  // Per pijl, in de scorefase. Vakken tellen (20, T20, 12 …) mag met alle bekende pijlen:
+  // echt per pijl ingevoerd én bevestigd bij een totaal. Pijl 1/2/3 en alles wat van de
+  // volgorde afhangt alleen uit echte per-pijl beurten: bij een bevestiging is de volgorde onbekend.
   const dartTurns = scoring.filter(t => t.mode === 'darts' && Array.isArray(t.darts))
   const D = dartTurns.flatMap(t => t.darts.map((d, i) => ({ ...d, i })))
-  const dr = f => pct(D.filter(f).length, D.length)
+  const knownTurns = scoring.filter(t => knownDarts(t).length)
+  const U = knownTurns.flatMap(t => knownDarts(t).map(d => ({ ...d, points: d.points ?? d.m * d.n })))
+  const dr = f => pct(U.filter(f).length, U.length)
   const di = i => { const ds = D.filter(d => d.i === i); return ds.length ? (sum(ds, d => d.points ?? 0) / ds.length) * 3 : null }
   const t20i = i => { const ds = D.filter(d => d.i === i); return pct(ds.filter(d => d.m === 3 && d.n === 20).length, ds.length) }
   const dIdx = [0, 1, 2].map(di), bestIdx = dIdx.every(v => v == null) ? null : dIdx.indexOf(Math.max(...dIdx.filter(v => v != null)))
-  const left = D.filter(d => d.n === 5 || d.n === 12).length, right = D.filter(d => d.n === 1 || d.n === 18).length
+  const left = U.filter(d => d.n === 5 || d.n === 12).length, right = U.filter(d => d.n === 1 || d.n === 18).length
 
   // Uitgooien.
   const chance = t => t.remainingBefore != null && t.remainingBefore <= 170
@@ -254,9 +259,9 @@ function x01Metrics(games, tbg) {
     in20: dr(d => d.n === 20 && d.m > 0), t20: dr(d => d.n === 20 && d.m === 3), s20: dr(d => d.n === 20 && d.m === 1), t19: dr(d => d.n === 19 && d.m === 3),
     trebles: dr(d => d.m === 3), nb: dr(d => d.n === 1 || d.n === 5), far: dr(d => d.m > 0 && ![20, 1, 5, 12, 18].includes(d.n)), miss: dr(d => d.m === 0),
     leftPct: pct(left, left + right), d1: dIdx[0], d2: dIdx[1], d3: dIdx[2], t20d1: t20i(0), t20d2: t20i(1), t20d3: t20i(2),
-    bestDart: bestIdx == null ? null : `pijl ${bestIdx + 1}`, anyT20: pct(dartTurns.filter(t => t.darts.some(d => d.m === 3 && d.n === 20)).length, dartTurns.length),
-    twoT20: pct(dartTurns.filter(t => t.darts.filter(d => d.m === 3 && d.n === 20).length >= 2).length, dartTurns.length),
-    bulls: D.filter(d => d.n === 25).length, dartsKnown: D.length,
+    bestDart: bestIdx == null ? null : `pijl ${bestIdx + 1}`, anyT20: pct(knownTurns.filter(t => knownDarts(t).some(d => d.m === 3 && d.n === 20)).length, knownTurns.length),
+    twoT20: pct(knownTurns.filter(t => knownDarts(t).filter(d => d.m === 3 && d.n === 20).length >= 2).length, knownTurns.length),
+    bulls: U.filter(d => d.n === 25).length, dartsKnown: U.length,
     // uitgooien
     dblPct: pct(s?.doublesHit || 0, s?.doublesAttempted || 0), coPct: pct(outs.length, turns.filter(chance).length), dartsPerOut: outs.length ? (s?.doublesAttempted || 0) / outs.length : null,
     r1: range(2, 40), r2: range(41, 80), r3: range(81, 120), r4: range(121, 170),
@@ -343,7 +348,7 @@ const DEFS = [
   ['leftPct', 'Per pijl', 'Missers naar links (5/12)', 'pct', 0, '50% = geen voorkeur links of rechts.'], ['d1', 'Per pijl', 'Pijl 1 (×3)', 'avg', 1], ['d2', 'Per pijl', 'Pijl 2 (×3)', 'avg', 1],
   ['d3', 'Per pijl', 'Pijl 3 (×3)', 'avg', 1], ['t20d1', 'Per pijl', 'T20 met pijl 1', 'pct', 1], ['t20d2', 'Per pijl', 'T20 met pijl 2', 'pct', 1], ['t20d3', 'Per pijl', 'T20 met pijl 3', 'pct', 1],
   ['bestDart', 'Per pijl', 'Je sterkste pijl', 'text', 0], ['anyT20', 'Per pijl', 'Beurten met minstens één T20', 'pct', 1], ['twoT20', 'Per pijl', 'Beurten met twee of meer T20', 'pct', 1],
-  ['bulls', 'Per pijl', 'Bulls geraakt (scorefase)', 'int', 0], ['dartsKnown', 'Per pijl', 'Pijlen per pijl ingevoerd', 'int', 0],
+  ['bulls', 'Per pijl', 'Bulls geraakt (scorefase)', 'int', 0], ['dartsKnown', 'Per pijl', 'Pijlen bekend (per pijl of bevestigd)', 'int', 0, 'Pijl 1/2/3 telt alleen echte per-pijl beurten: bij een bevestigde schatting is de volgorde onbekend.'],
   // Uitgooien (46–65)
   ['dblPct', 'Uitgooien', 'Dubbel-% per pijl', 'pct', 1], ['coPct', 'Uitgooien', 'Uitgooi-% per kans', 'pct', 1], ['dartsPerOut', 'Uitgooien', 'Pijlen op de dubbel per uitgooi', 'n1', -1],
   ['r1', 'Uitgooien', 'Uitgooi-% vanaf 2–40', 'pct', 1], ['r2', 'Uitgooien', 'Uitgooi-% vanaf 41–80', 'pct', 1], ['r3', 'Uitgooien', 'Uitgooi-% vanaf 81–120', 'pct', 1],

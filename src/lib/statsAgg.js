@@ -7,6 +7,7 @@
 //  • uitgooi-% per kans: uitgegooide beurten / beurten die begonnen op een uitgooibare rest
 import { computePlayerStats, SCORE_BANDS } from './darts/stats.js'
 import { canCheckout, isOnDouble } from './darts/rules.js'
+import { knownDarts, confirmedDarts } from './estimate.js'
 import { CRICKET_NUMBERS } from './games/cricket.js'
 import { scoreRecipes } from './replay.js'
 
@@ -279,8 +280,10 @@ function x01Stats(games, mine) {
   for (const [sc, n] of Object.entries(exact)) buckets[Math.min(18, Math.floor(Number(sc) / 10))].count += n
   const topScores = Object.entries(exact).map(([v, n]) => ({ value: Number(v), n })).sort((a, b) => b.n - a.n || b.value - a.value).slice(0, 10)
 
-  // Losse darts (alleen waar per dart is ingevoerd)
-  const darts = mine.flatMap(t => (t.darts || []).map(d => ({ ...d, rem: d.remainingBefore ?? t.remainingBefore })))
+  // Losse darts: per dart ingevoerd, plus pijlen die je bevestigde bij een totaal. Alleen
+  // tellingen per vak; de volgorde van bevestigde pijlen is onbekend en wordt hier niet gebruikt.
+  const darts = mine.flatMap(t => knownDarts(t).map(d => ({ ...d, rem: d.remainingBefore ?? t.remainingBefore })))
+  const confirmedN = mine.filter(t => t.mode !== 'darts' && confirmedDarts(t)).length * 3
   let dartStats = null
   if (darts.length) {
     const seg = {}
@@ -290,7 +293,7 @@ function x01Stats(games, mine) {
     const in20 = scoring.filter(d => d.n === 20 && d.m > 0).length
     const nb20 = scoring.filter(d => (d.n === 1 || d.n === 5) && d.m > 0).length
     dartStats = {
-      total: darts.length, miss: darts.filter(d => d.m === 0).length, singles: darts.filter(d => d.m === 1).length,
+      total: darts.length, confirmed: confirmedN, miss: darts.filter(d => d.m === 0).length, singles: darts.filter(d => d.m === 1).length,
       doubles: darts.filter(d => d.m === 2).length, trebles: darts.filter(d => d.m === 3).length,
       t20: darts.filter(d => d.m === 3 && d.n === 20).length, t19: darts.filter(d => d.m === 3 && d.n === 19).length,
       bulls: darts.filter(d => d.n === 25 && d.m === 2).length, outerBulls: darts.filter(d => d.n === 25 && d.m === 1).length,
@@ -418,7 +421,7 @@ export function compareKinds(data, kinds) {
   }).filter(Boolean).sort((a, b) => b.games - a.games)
 }
 
-// Heatmap: hoe vaak elk vak geraakt is (alle spellen waar per dart is ingevoerd).
+// Heatmap: hoe vaak elk vak geraakt is (per dart ingevoerd of bevestigd bij een totaal).
 export function heatCounts(data, kind = 'all', period = 'all') {
   const since = period === 'all' ? null : Date.now() - Number(period) * 864e5
   const ids = new Set((data?.games || []).filter(g => (kind === 'all' || g.kind === kind) && (!since || new Date(g.startedAt).getTime() >= since)).map(g => g.id))
@@ -426,7 +429,7 @@ export function heatCounts(data, kind = 'all', period = 'all') {
   let total = 0, miss = 0
   for (const t of data?.turns || []) {
     if (t.side !== 'me' || !ids.has(t.gameId)) continue
-    for (const d of t.darts || []) { total++; if (d.m === 0) { miss++; continue } const k = d.m + '-' + d.n; counts[k] = (counts[k] || 0) + 1 }
+    for (const d of knownDarts(t)) { total++; if (d.m === 0) { miss++; continue } const k = d.m + '-' + d.n; counts[k] = (counts[k] || 0) + 1 }
   }
   return { counts, total, miss }
 }

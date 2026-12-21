@@ -240,12 +240,12 @@ describe('scherm: welke pijlen gooide je (na een totaalscore)', () => {
     expect(screen.queryByText('Heb je dit gegooid?')).toBeNull()
     expect(screen.getByText('456')).toBeTruthy()
   })
-  it('klopt niet: drie andere mogelijkheden, of zelf invullen', () => {
+  it('klopt niet: vijf andere mogelijkheden, of zelf invullen', () => {
     x01()
     fireEvent.click(btn('45'))
     fireEvent.click(btn(/Klopt niet/))
     const alts = screen.getByText('Was het een van deze?').parentElement.querySelectorAll('.guess-alts .btn')
-    expect(alts.length).toBe(3)
+    expect(alts.length).toBe(5)
     fireEvent.click(btn(/Vul zelf in/))
     fireEvent.click(btn('Treble')); fireEvent.click(btn('T5'))
     fireEvent.click(btn('15')); fireEvent.click(btn('15'))

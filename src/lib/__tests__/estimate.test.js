@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { aimModel, scoreTable, estimatedStats, shouldAskDarts } from '../estimate.js'
+import { aimModel, scoreTable, estimatedStats, shouldAskDarts, TO19, OUTCOMES, knownDarts } from '../estimate.js'
 
 const turn = (darts, extra = {}) => ({ side: 'me', mode: 'darts', remainingBefore: 501, darts, score: darts.reduce((a, d) => a + d.m * d.n, 0), dartsThrown: 3, gameId: 'g', ...extra })
 const S = n => ({ m: 1, n }), T = n => ({ m: 3, n })
@@ -44,12 +44,12 @@ describe('pijlen schatten uit een totaal', () => {
     expect(es.check.exact).toBe(100)
     expect(es.top[0]).toMatchObject({ score: 45, n: 1 })
   })
-  it('geeft 4 voorstellen per score, de eerste is de waarschijnlijkste', () => {
+  it('geeft 6 voorstellen per score, de eerste is de waarschijnlijkste', () => {
     const t = scoreTable(aimModel([]))
-    expect(t[45].options.length).toBe(4)
+    expect(t[45].options.length).toBe(6)
     expect(t[45].options[0].label).toBe(t[45].label)
     expect(t[45].options[0].chance).toBeGreaterThan(t[45].options[1].chance)
-    expect(new Set(t[45].options.map(o => o.label)).size).toBe(4)
+    expect(new Set(t[45].options.map(o => o.label)).size).toBe(6)
     for (const o of t[45].options) expect(o.darts.reduce((a, d) => a + d.m * d.n, 0)).toBe(45)
   })
   it('blijft leren van bevestigde totaal-beurten', () => {
@@ -71,5 +71,29 @@ describe('pijlen schatten uit een totaal', () => {
     expect(shouldAskDarts({ ...t, mode: 'darts' })).toBe(false)
     expect(shouldAskDarts({ ...t, input: { guessSkipped: true } })).toBe(false)
     expect(shouldAskDarts({ ...t, input: { guess: [S(20), S(20), S(5)] } })).toBe(false)
+  })
+  it('herkent beurten op de 19 met jouw spreiding', () => {
+    // Op de 20 vaak in de 5 (links); op de 19 is links de 7.
+    const lab = i => `${OUTCOMES[i].m}-${OUTCOMES[i].n}`
+    const at = (m, n) => OUTCOMES.findIndex(d => d.m === m && d.n === n)
+    expect(lab(TO19[at(1, 20)])).toBe('1-19')
+    expect(lab(TO19[at(1, 5)])).toBe('1-7')
+    expect(lab(TO19[at(1, 1)])).toBe('1-3')
+    expect(lab(TO19[at(3, 12)])).toBe('3-16')
+    expect(TO19.every((j, i) => TO19[j] === i)).toBe(true)
+    const own = [
+      ...Array.from({ length: 80 }, () => turn([S(20), S(20), S(5)])),
+      ...Array.from({ length: 20 }, () => turn([S(19), S(19), S(7)])),
+    ]
+    const m = aimModel(own)
+    expect(m.w19).toBeGreaterThan(0.1)
+    expect(scoreTable(m)[45].label).toBe('S20 · S20 · S5')
+    expect(scoreTable(m)[45].options.some(o => o.label === 'S19 · S19 · S7')).toBe(true)
+    expect(aimModel([]).w19).toBe(0)
+  })
+  it('bekende pijlen: per pijl of bevestigd, verder niets', () => {
+    expect(knownDarts(turn([S(20), S(12), S(1)])).length).toBe(3)
+    expect(knownDarts({ mode: 'total', input: { guess: [S(20), S(12), S(1)] } }).length).toBe(3)
+    expect(knownDarts({ mode: 'total', input: {} })).toEqual([])
   })
 })

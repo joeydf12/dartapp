@@ -385,7 +385,7 @@ function X01Darts({ st }) {
       </Card>
       <Card title="Waar landen je darts">
         <div className="stats-grid">
-          <Stat label="darts" value={d.total} />
+          <Stat label="darts" value={d.total} sub={d.confirmed ? `waarvan ${d.confirmed} bevestigd` : undefined} />
           <Stat label="mis" value={fmtPct((d.miss / d.total) * 100)} sub={`${d.miss}×`} />
           <Stat label="treble" value={fmtPct((d.trebles / d.total) * 100)} sub={`${d.trebles}×`} />
           <Stat label="T20" value={d.t20} />

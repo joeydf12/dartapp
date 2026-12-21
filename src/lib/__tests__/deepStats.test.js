@@ -83,3 +83,23 @@ describe('100 cijfers', () => {
     expect(hundredStats(asData([simX01(5, '2026-12-01T18:00:00Z')])).hasRecent).toBe(false)
   })
 })
+
+describe('bevestigde pijlen (schatting bij een totaal)', () => {
+  it('tellen mee voor de vakken, niet voor pijl 1/2/3', () => {
+    const S = n => ({ m: 1, n, points: n }), T = n => ({ m: 3, n, points: 3 * n })
+    const data = {
+      games: [{ id: 'g', kind: 'x01', mode: 'solo', config: { startScore: 501, out: 'double' }, startedAt: '2026-12-20T18:00:00Z', result: 'solo' }],
+      turns: [
+        { id: 'a', gameId: 'g', seq: 1, legNumber: 1, side: 'me', mode: 'darts', score: 100, remainingBefore: 501, remainingAfter: 401, dartsThrown: 3, darts: [T(20), S(20), S(20)] },
+        { id: 'b', gameId: 'g', seq: 2, legNumber: 1, side: 'me', mode: 'total', score: 44, remainingBefore: 401, remainingAfter: 357, dartsThrown: 3,
+          input: { score: 44, guess: [{ m: 1, n: 12 }, { m: 1, n: 20 }, { m: 1, n: 12 }], guessPick: 'own' } },
+      ],
+    }
+    const v = Object.fromEntries(hundredStats(data).items.map(x => [x.key, x.all]))
+    expect(v.dartsKnown).toBe(6)
+    expect(v.in20).toBeCloseTo(400 / 6)          // 3 echt + 1 bevestigd van 6
+    expect(v.t20d1).toBe(100)                    // alleen de echte beurt
+    expect(v.d1).toBe(180)
+    expect(v.d2).toBe(60)                        // bevestigde S20 als "pijl 2" telt niet mee
+  })
+})

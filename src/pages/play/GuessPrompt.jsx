@@ -1,5 +1,5 @@
 // Na een totaalscore boven de 100: "Heb je dit gegooid?" met de waarschijnlijkste
-// drie pijlen. Klopt niet → drie andere mogelijkheden, of zelf invullen. Overslaan mag altijd.
+// drie pijlen. Klopt niet → vijf andere mogelijkheden, of zelf invullen. Overslaan mag altijd.
 // Wat je bevestigt, gebruikt de app om beter te leren schatten.
 import React, { useMemo, useState } from 'react'
 import { Card } from '../../components/ui.jsx'
@@ -16,7 +16,7 @@ export default function GuessPrompt({ turn, extraTurns, onAnswer, onSkip }) {
   const row = table[turn.score]
   const [step, setStep] = useState('ask') // ask | alts | own
   if (!row) return null
-  const first = row.options[0], alts = row.options.slice(1, 4)
+  const first = row.options[0], alts = row.options.slice(1)
   const pct = c => (c < 0.01 ? '<1%' : `${Math.round(c * 100)}%`)
   const pick = (ds, how) => { vibrate(15); onAnswer(clean(ds), how) }
   const skip = <button className="btn ghost block" onClick={onSkip}>Overslaan</button>
