@@ -71,3 +71,37 @@ describe('Schematraining', () => {
     expect(dayPlan('2027-01-15', '2027-01-14')).toBeNull()
   })
 })
+
+describe('Schematraining past zich aan', () => {
+  const mk = (kind, config, summary, day) => ({ id: `${kind}${day}${Math.random()}`, kind, config, summary, startedAt: `${day}T18:00:00Z`, finishedAt: `${day}T18:30:00Z` })
+
+  it('doel op jouw niveau: mediaan laatste 5, net iets beter', async () => {
+    const { levelOf } = await import('../plan.js')
+    const gs = [40, 42, 44].map((v, i) => mk('score_training', { rounds: 10 }, { avgMe: v }, `2026-12-1${i}`))
+    expect(levelOf('score10', gs)).toMatchObject({ n: 3, level: 42, best: 44, goal: 44 })
+    // Warmgooien (7 rondes) telt niet mee voor de 10 rondes.
+    expect(levelOf('warmup', gs).n).toBe(0)
+    // Doel van een dag gebruikt alleen spellen van vóór die dag.
+    expect(levelOf('score10', gs, '2026-12-11').n).toBe(1)
+  })
+
+  it('zonder geschiedenis: doel geschat uit je dubbel-%', async () => {
+    const { levelOf } = await import('../plan.js')
+    const l = levelOf('d16route', [], null, { p: 0.076, f9: 48 })
+    expect(l.guess).toBe(39) // 3 dubbels / 7,6%
+    expect(l.goal).toBe(36)
+    expect(levelOf('bobs', [], null, { p: 0.076 }).goal).toBeCloseTo(9.6)
+  })
+
+  it('flex-challenge volgt je zwakste punt en blijft staan als hij gespeeld is', async () => {
+    const { buildPlan, playedFlex } = await import('../plan.js')
+    const a = buildPlan('2026-12-23', '2027-01-14', { focus: ['scoring'] })
+    const b = buildPlan('2026-12-23', '2027-01-14', { focus: ['doubles'] })
+    const day = a.findIndex(d => d.day === '2026-12-28')
+    expect(a[day].items[3]).toMatchObject({ key: '2026-12-28:3:flex', flex: true })
+    expect(a[day].items[3].id).not.toBe(b[day].items[3].id)
+    const played = playedFlex([{ config: { plan: { item: '2026-12-28:3:flex', id: a[day].items[3].id } } }])
+    const c = buildPlan('2026-12-23', '2027-01-14', { focus: ['doubles'], played })
+    expect(c[day].items[3].id).toBe(a[day].items[3].id)
+  })
+})

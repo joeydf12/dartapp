@@ -1,7 +1,7 @@
 // Kaartje op Home: wat staat er vandaag in je Schematraining.
 import React, { useMemo } from 'react'
 import { loadPrefs, outboxGames } from '../lib/store.js'
-import { buildPlan, planProgress, dayKey, daysBetween, PHASES } from '../lib/plan.js'
+import { buildPlan, planProgress, dayKey, daysBetween, PHASES, trainerFocus, playedFlex } from '../lib/plan.js'
 import { Card, go } from '../components/ui.jsx'
 
 export function TodayPlan({ data }) {
@@ -9,8 +9,9 @@ export function TodayPlan({ data }) {
   const today = dayKey(new Date())
   const res = useMemo(() => {
     if (!cfg?.start || !cfg?.event || today > cfg.event) return null
-    const plan = buildPlan(cfg.start, cfg.event)
     const games = [...(data?.games || []), ...outboxGames()].filter(g => g.config?.plan)
+    const focus = data ? trainerFocus(data) : null
+    const plan = buildPlan(cfg.start, cfg.event, { focus: focus?.order || [], played: playedFlex(games) })
     const p = planProgress(plan, games)
     return { day: p.days.find(d => d.day === today), streak: p.streak }
   }, [data, cfg?.start, cfg?.event, today])

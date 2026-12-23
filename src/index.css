@@ -637,3 +637,11 @@ td.dbl-cell .dbl-list { justify-content:center; }
 .plan-item.done .plan-item-text b { color:#86efac; }
 .plan-item-body { padding:0 0 12px 32px; }
 .plan-item-body p { margin:0 0 6px; }
+.lvl-row { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; }
+.lvl-bar { height:6px; border-radius:99px; background:var(--card2); overflow:hidden; }
+.lvl-bar span { display:block; height:100%; background:linear-gradient(90deg,#f97316,#ef4444); border-radius:99px; }
+.lvl-table { width:100%; border-collapse:collapse; font-size:.85rem; font-variant-numeric:tabular-nums; }
+.lvl-table th { text-align:right; color:var(--muted); font-weight:600; font-size:.72rem; padding:4px 4px; }
+.lvl-table td { text-align:right; padding:6px 4px; border-top:1px solid var(--line); }
+.lvl-table td:first-child { text-align:left; }
+.lvl-table td.up { color:#86efac; } .lvl-table td.down { color:#fca5a5; }
