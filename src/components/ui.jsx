@@ -6,6 +6,7 @@ const current = () => location.hash.replace(/^#/, '') || '/'
 const NAV = [
   { path: '/', label: 'Home', icon: '🏠' },
   { path: '/new', label: 'Spelen', icon: '🎯' },
+  { path: '/plan', label: 'Schema', icon: '📅' },
   { path: '/stats', label: 'Statistieken', icon: '📊' },
   { path: '/history', label: 'Geschiedenis', icon: '🕘' },
 ]

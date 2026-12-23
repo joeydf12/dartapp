@@ -5,6 +5,7 @@ import { useData } from '../lib/data.js'
 import { profileSummary, fmt, fmtPct } from '../lib/statsAgg.js'
 import { Screen, Card, go, dateNl } from '../components/ui.jsx'
 import { LineChart } from '../components/charts.jsx'
+import { TodayPlan } from './PlanToday.jsx'
 
 const resultTag = g => (!g.finishedAt ? <span className="tag">bezig</span> : g.result === 'won' ? <span className="tag won">W</span> : g.result === 'lost' ? <span className="tag lost">V</span> : <span className="tag">✓</span>)
 
@@ -50,6 +51,7 @@ export default function Home({ user }) {
           <button className={`btn block ${finished ? '' : 'primary'}`} onClick={() => go('/play')}>{finished ? 'Uitslag bekijken' : 'Verder spelen'}</button>
         </Card>
       )}
+      <TodayPlan data={data} />
       <button className="btn primary block hero" onClick={() => go('/new')}>🎯 Nieuw spel</button>
       <div className="quickstart" aria-label="Snel starten">
         <button className="qs" onClick={() => quickStart('x01', 'solo')}><b>{p.startScore}</b><span>solo · {p.doubleOut ? 'dubbel uit' : 'straight'}</span></button>

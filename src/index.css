@@ -53,8 +53,8 @@ button { -webkit-user-select:none; user-select:none; }
 .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
 .field { display:flex; flex-direction:column; gap:6px; }
-.field label { font-size:.85rem; color:var(--muted); }
-input[type=text],input[type=password],input[type=number],select { background:#0a101c; border:1px solid var(--line); border-radius:12px; padding:12px; width:100%; min-height:48px; transition:border-color .15s; }
+.field label, label.field > span { font-size:.85rem; color:var(--muted); }
+input[type=text],input[type=password],input[type=number],input[type=date],input:not([type]),select { background:#0a101c; border:1px solid var(--line); border-radius:12px; padding:12px; width:100%; min-height:48px; transition:border-color .15s; }
 input:focus { border-color:var(--blue); outline:none; }
 
 .chips { display:flex; flex-wrap:wrap; gap:8px; }
@@ -613,3 +613,27 @@ td.dbl-cell .dbl-list { justify-content:center; }
 .guess-slots { display:flex; gap:6px; align-items:center; }
 .guess-slots .slot { flex:1; text-align:center; padding:8px 4px; border-radius:10px; border:1px dashed var(--line); color:var(--muted); font-size:.85rem; }
 .guess-slots .slot.on { border-style:solid; color:var(--text); background:var(--card2); font-weight:700; }
+
+/* ── Schematraining ── */
+.plan-head { margin:4px 0 12px; }
+.plan-days { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding:2px 0 10px; margin-bottom:4px; }
+.plan-days::-webkit-scrollbar { display:none; }
+.plan-day { flex:0 0 46px; display:flex; flex-direction:column; align-items:center; gap:1px; padding:6px 0; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--text); font:inherit; cursor:pointer; }
+.plan-day .dow { font-size:.68rem; color:var(--muted); }
+.plan-day b { font-size:1.05rem; }
+.plan-day .mark { font-size:.7rem; color:var(--muted); min-height:1em; }
+.plan-day.today { border-color:rgba(249,115,22,.7); }
+.plan-day.on { background:var(--card2); outline:2px solid rgba(249,115,22,.8); }
+.plan-day.done { background:#14301f; border-color:#166534; }
+.plan-day.done .mark { color:#86efac; }
+.plan-day.missed .mark { color:#fca5a5; }
+.plan-day.ph-event { border-style:dashed; }
+.plan-item { border-bottom:1px solid var(--line); }
+.plan-item:last-of-type { border-bottom:0; }
+.plan-item-head { width:100%; display:flex; align-items:center; gap:10px; padding:10px 0; background:none; border:0; color:var(--text); font:inherit; text-align:left; cursor:pointer; }
+.plan-item-head .check { font-size:1.2rem; }
+.plan-item-text { flex:1; display:flex; flex-direction:column; gap:2px; min-width:0; }
+.plan-item-res { font-size:.85rem; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.plan-item.done .plan-item-text b { color:#86efac; }
+.plan-item-body { padding:0 0 12px 32px; }
+.plan-item-body p { margin:0 0 6px; }

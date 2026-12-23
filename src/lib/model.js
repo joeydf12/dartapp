@@ -25,6 +25,7 @@ export const KINDS = {
   checkout170: { label: '170 Checkout', short: '170', cat: 'training', players: [1, 1], bot: false, icon: '🔥', desc: 'Steeds 170 uitgooien in 9 darts. Hoe vaak lukt het?' },
   catch40: { label: 'Catch 40', short: 'Catch 40', cat: 'training', players: [1, 1], bot: false, icon: '🎣', desc: '61 t/m 100 uitgooien in 6 darts. ≤3 darts = 3 pt, 4–6 = 2 pt.' },
   random_checkout: { label: 'Random Checkout', short: 'Random', cat: 'training', players: [1, 1], bot: false, icon: '🎲', desc: 'Willekeurige uitgooiers uit de bereiken die jij kiest. Eén beurt per poging.' },
+  plan_log: { label: 'Schema: afgevinkt', short: 'Afgevinkt', cat: 'plan', players: [1, 1], bot: false, icon: '✅', desc: 'Een challenge uit je schema die je buiten de app hebt gedaan.' },
   bobs27: { label: "Bob's 27 (dubbels)", short: "Bob's 27", cat: 'training', players: [1, 1], bot: false, icon: '🎯', desc: 'Start op 27. Per dubbel 3 darts: raak = erbij, alles mis = eraf.' },
   shanghai: { label: 'Shanghai', short: 'Shanghai', cat: 'party', players: [1, 6], bot: true, icon: '🀄', desc: 'Ronde 1 op de 1, ronde 2 op de 2 … Single+dubbel+treble in één ronde = direct winst.' },
   halve_it: { label: 'Halve-It', short: 'Halve-It', cat: 'party', players: [1, 6], bot: false, icon: '✂️', desc: '12 uitdagingen. Niet gehaald? Je totaal wordt gehalveerd.' },
@@ -80,6 +81,8 @@ export function newGame({ kind, mode, config = {}, opponentName, botLevel, playe
     const order = cfg.order || 'asc'
     let t = order === 'desc' ? [...base].reverse() : order === 'random' ? shuffle(base) : base
     if (cfg.bull !== false) t = [...t, 25]
+    // Eigen rijtje (bijv. Schematraining: D16 → D8 → D4).
+    if (Array.isArray(cfg.customTargets) && cfg.customTargets.length) t = cfg.customTargets.slice()
     cfg.targets = t
     cfg.need = kind === 'doubles' ? 'double' : (cfg.need || 'any')
   }
@@ -155,6 +158,7 @@ export function replayGame(g) {
       turns = raw.turns.map(t => ({ ...t, player: 0 })); finished = raw.finished; winner = finished ? 0 : null; current = finished ? null : 0; summary = raw.summary
       break
     }
+    case 'plan_log': turns = []; finished = true; winner = 0; current = null; summary = { value: g.config?.value ?? null }; break
     default: throw new Error('Onbekend spel.')
   }
   const sideOf = i => (i == null || i < 0 ? null : players[i]?.type === 'me' ? 'me' : 'opp')

@@ -37,6 +37,8 @@ const outbox = () => read(key(OUTBOX), {})
 const saveBox = box => write(key(OUTBOX), box)
 const changed = () => window.dispatchEvent(new Event('dartapp:outbox'))
 export const outboxCount = () => Object.keys(outbox()).length
+// Spellen die nog niet bij de server zijn (offline): metadata, zoals de server ze teruggeeft.
+export const outboxGames = () => Object.values(outbox()).map(x => x.game)
 
 export function enqueue(gameMeta, turns) {
   const box = outbox()

@@ -45,6 +45,8 @@ export default function Play({ user }) {
     return () => { alive = false; document.removeEventListener('visibilitychange', get); lock?.release?.().catch(() => {}) }
   }, [])
 
+  // Challenge uit de Schematraining: daarna terug naar het schema.
+  const home = game?.config?.plan ? '/plan' : '/'
   const persist = g => {
     setGame(g); saveActive(g)
     const p = toPayload(g)
@@ -113,7 +115,7 @@ export default function Play({ user }) {
   }
   const rematch = () => { const g = rematchOf(game); setErr(''); setGame(g); saveActive(g); window.scrollTo(0, 0); document.querySelector('.screen.play')?.scrollTo?.(0, 0) }
   // Handmatig afronden (bijv. Score Training zonder vast aantal rondes).
-  const finish = () => { if (online) api.onlineLeave(online.id).catch(() => {}); persist({ ...game, finishedAt: new Date().toISOString() }); clearActive(); go('/') }
+  const finish = () => { if (online) api.onlineLeave(online.id).catch(() => {}); persist({ ...game, finishedAt: new Date().toISOString() }); clearActive(); go(home) }
   const pickStarter = i => { const g = { ...game, config: { ...game.config, starter: i, bullOffDone: true } }; setGame(g); saveActive(g) }
 
   // Bot aan de beurt: na een korte pauze gooit hij.
@@ -130,7 +132,7 @@ export default function Play({ user }) {
     if (game && view?.finished && !game.finishedAt) persist({ ...game, finishedAt: new Date().toISOString() })
   }, [view?.finished])
 
-  const done = () => { clearActive(); go('/') }
+  const done = () => { clearActive(); go(home) }
   const discard = async () => {
     if (online) api.onlineLeave(online.id).catch(() => {})
     clearActive(); dropFromOutbox(game.id)
@@ -147,12 +149,12 @@ export default function Play({ user }) {
   const Comp = SCREENS[game.kind]
 
   return (
-    <Screen title={title} back="/" className={`play kind-${game.kind}`} right={<button className="btn ghost icon" onClick={() => setConfirmQuit(q => !q)} aria-label="Spelmenu" aria-expanded={confirmQuit}>⋯</button>}>
+    <Screen title={title} back={home} className={`play kind-${game.kind}`} right={<button className="btn ghost icon" onClick={() => setConfirmQuit(q => !q)} aria-label="Spelmenu" aria-expanded={confirmQuit}>⋯</button>}>
       {confirmQuit && (
         <Card title="Spel">
           <div className="grid2">
             <button className="btn" onClick={() => setConfirmQuit(false)}>Verder spelen</button>
-            <button className="btn" onClick={() => go('/')}>Later verder</button>
+            <button className="btn" onClick={() => go(home)}>Later verder</button>
           </div>
           {!view.finished && game.inputs.length > 0 && <button className="btn block" style={{ marginTop: 10 }} onClick={finish}>✓ Stoppen en opslaan zoals het nu staat</button>}
           {confirmQuit === 'discard'
