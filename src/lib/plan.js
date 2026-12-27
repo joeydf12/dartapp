@@ -257,7 +257,21 @@ export function planProgress(plan, games = [], all = games, base = null) {
       const pr = best?.value != null && lvl.best != null && (it.better === 'low' ? best.value < lvl.best : best.value > lvl.best)
       return { ...it, tries: res, done: done.length > 0, best, last: done[done.length - 1] || null, level: lvl, goal, goalMet, pr, running: res.some(r => !r.done && !r.game.finishedAt) }
     })
-    return { ...d, items, done: items.every(i => i.done), count: items.filter(i => i.done).length }
+    // Een gewone wedstrijd (bijv. tegen Tim) op die dag telt ook voor de wedstrijd-challenges.
+    const free = all.filter(g => g.kind === 'x01' && g.mode !== 'solo' && !g.config?.plan && g.startedAt && dayKey(g.startedAt) === d.day)
+      .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+    const used = new Set()
+    const long = g => Math.max(0, ...(g.summary?.legs || [])) >= 3
+    for (const it of [...items].sort((a, b) => (a.id === 'match' ? -1 : b.id === 'match' ? 1 : 0))) {
+      if (it.done || (it.id !== 'match' && it.id !== 'matchCold')) continue
+      const g = free.find(x => !used.has(x.id) && x.finishedAt && (it.id !== 'match' || long(x)))
+      if (!g) continue
+      used.add(g.id)
+      const label = `${g.result === 'won' ? 'W' : g.result === 'lost' ? 'V' : ''} ${(g.summary?.legs || []).join('-')}${g.opponentName ? ` vs ${g.opponentName}` : ''}`.trim()
+      Object.assign(it, { done: true, viaMatch: true, best: { game: g, done: true, value: g.result === 'won' ? 1 : 0, label }, last: null })
+    }
+    const extra = all.filter(g => g.startedAt && dayKey(g.startedAt) === d.day && !g.config?.plan && g.kind !== 'plan_log' && !used.has(g.id))
+    return { ...d, items, extra, done: items.every(i => i.done), count: items.filter(i => i.done).length }
   })
   // Reeks: aaneengesloten volledig gedane dagen tot en met vandaag (of gisteren als vandaag nog bezig is).
   const today = dayKey(new Date())
@@ -359,3 +373,7 @@ export function levelRows(data, plan, base = null) {
     return { id, title: c.title, icon: c.icon, unit: c.unit, better: c.better, guess: l.guess == null ? null : fmt(l.guess), n: l.n, level: fmt(l.level), best: fmt(l.best), goal: l.goal == null ? '–' : fmt(l.goal), start: fmt(start?.level), delta, up, points: h.map(x => ({ at: x.day, y: x.value })) }
   })
 }
+
+// Ongeveer hoeveel minuten een challenge kost (voor de dagplanning).
+export const MINUTES = { warmup: 4, score10: 6, score33: 18, d16route: 6, dbl5: 10, bobs: 8, rc2_60: 6, rc41_80: 8, rc2_40: 4, catch40: 20, c121: 15, match: 25, matchCold: 8, tourneyWarm: 15 }
+export const dayMinutes = d => d.items.reduce((a, i) => a + (MINUTES[i.id] || 5), 0)

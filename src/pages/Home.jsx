@@ -21,7 +21,7 @@ export default function Home({ user }) {
   }, [])
 
   const prof = useMemo(() => (data?.games?.length ? profileSummary(data) : null), [data])
-  const recent = useMemo(() => (data?.games || []).slice(-3).reverse(), [data])
+  const recent = useMemo(() => (data?.games || []).filter(g => g.kind !== 'plan_log').slice(-3).reverse(), [data])
 
   let activeInfo = null, finished = false
   if (active) {

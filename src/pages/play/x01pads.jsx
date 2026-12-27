@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { dartPoints, doubleTarget, isOnDouble } from '../../lib/darts/rules.js'
 import { BOGEY_CHECKOUTS } from '../../lib/darts/rules.js'
-import { checkoutRoute } from '../../lib/darts/checkouts.js'
+import { checkoutRoute, bustNeighbours } from '../../lib/darts/checkouts.js'
 import { Card } from '../../components/ui.jsx'
 import { savePrefs, loadPrefs } from '../../lib/store.js'
 import Dartboard from '../../components/Dartboard.jsx'
@@ -21,7 +21,11 @@ export function finishInfo(remaining, out = 'double', dartsLeft = 3, isIn = true
   if (out === 'straight') return remaining <= 60 ? { kind: 'route', text: 'Straight uit: elke dart die precies op 0 komt is uit.' } : null
   const route = checkoutRoute(remaining, dartsLeft)
   const dt = doubleTarget(remaining)
-  if (route) return { kind: dt ? 'double' : 'route', route, text: dt ? `Je staat op ${dLabel(dt)}` : out === 'master' ? 'Master uit: ook een treble als laatste dart' : null }
+  if (route) {
+    const risk = !dt && out === 'double' ? bustNeighbours(remaining, route[0]) : []
+    const warn = risk.length ? `Let op: ${risk.join(' of ')} ernaast = bust. Rustig gooien.` : null
+    return { kind: dt ? 'double' : 'route', route, text: dt ? `Je staat op ${dLabel(dt)}` : out === 'master' ? 'Master uit: ook een treble als laatste dart' : warn }
+  }
   if (out === 'master' && remaining <= 60 && remaining % 3 === 0 && remaining / 3 <= 20 && dartsLeft >= 1) return { kind: 'route', route: [{ m: 3, n: remaining / 3 }], text: 'Master uit' }
   if (remaining <= 170 && BOGEY_CHECKOUTS.includes(remaining)) return { kind: 'bogey', text: `${remaining} is een bogey-getal: niet uit in 3 darts. Laat een mooie rest staan (bijv. 40 of 32).` }
   if (remaining <= 170 && dartsLeft < 3) return { kind: 'setup', text: `Met ${dartsLeft} dart${dartsLeft > 1 ? 's' : ''} niet uit: zet een dubbel klaar.` }

@@ -9,10 +9,11 @@ export function TodayPlan({ data }) {
   const today = dayKey(new Date())
   const res = useMemo(() => {
     if (!cfg?.start || !cfg?.event || today > cfg.event) return null
-    const games = [...(data?.games || []), ...outboxGames()].filter(g => g.config?.plan)
+    const all = [...(data?.games || []), ...outboxGames()]
+    const games = all.filter(g => g.config?.plan)
     const focus = data ? trainerFocus(data) : null
     const plan = buildPlan(cfg.start, cfg.event, { focus: focus?.order || [], played: playedFlex(games) })
-    const p = planProgress(plan, games)
+    const p = planProgress(plan, games, all)
     return { day: p.days.find(d => d.day === today), streak: p.streak }
   }, [data, cfg?.start, cfg?.event, today])
   if (!cfg) {

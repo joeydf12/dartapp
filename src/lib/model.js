@@ -50,6 +50,10 @@ export function playersOf(g) {
 export const playerName = (p, user) => (p?.type === 'me' ? (user?.displayName || 'Ik') : p?.name || 'Speler')
 const starterIndex = (g, players) => (Number.isInteger(g.config?.starter) ? g.config.starter : g.config?.starter === 'opp' ? Math.min(1, players.length - 1) : 0)
 
+// Huidige uitrusting (Instellingen → Uitrusting): gaat met elk nieuw spel mee als config.setup.
+let currentSetup = null
+export const setCurrentSetup = s => { currentSetup = typeof s === 'string' && s.trim() ? s.trim() : null }
+
 // ── Nieuw spel ──────────────────────────────────────────────────────────────
 // opts: { kind, players, starter, settings } → spel met volledige config.
 export function newGame({ kind, mode, config = {}, opponentName, botLevel, players }) {
@@ -63,6 +67,7 @@ export function newGame({ kind, mode, config = {}, opponentName, botLevel, playe
   const bots = others.filter(p => p.type === 'bot')
   const m = others.length === 0 ? 'solo' : bots.length === others.length ? 'bot' : 'pvp'
   const cfg = { ...config, players, botScale: 20 }
+  if (currentSetup && cfg.setup === undefined && kind !== 'plan_log') cfg.setup = currentSetup
   if (typeof cfg.starter === 'string') cfg.starter = cfg.starter === 'opp' ? 1 : 0
   cfg.starter = Math.min(players.length - 1, Math.max(0, cfg.starter || 0))
   // Spelspecifieke voorbereiding (willekeur vastleggen zodat afspelen altijd hetzelfde geeft).

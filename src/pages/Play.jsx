@@ -46,7 +46,7 @@ export default function Play({ user }) {
   }, [])
 
   // Challenge uit de Schematraining: daarna terug naar het schema.
-  const home = game?.config?.plan ? '/plan' : '/'
+  const home = game?.config?.returnTo || (game?.config?.plan ? '/plan' : '/')
   const persist = g => {
     setGame(g); saveActive(g)
     const p = toPayload(g)

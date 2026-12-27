@@ -2,8 +2,10 @@ import React, { Suspense, lazy, useEffect, useState } from 'react'
 import { getToken, getUser, setSession } from './lib/api.js'
 import { flush, loadPrefs } from './lib/store.js'
 import { setFavouriteDouble } from './lib/darts/checkouts.js'
+import { setCurrentSetup } from './lib/model.js'
 
 setFavouriteDouble(loadPrefs().favDouble)
+setCurrentSetup(loadPrefs().setup)
 import Login from './pages/Login.jsx'
 import Home from './pages/Home.jsx'
 import NewGame from './pages/NewGame.jsx'

@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react'
 import { KINDS, CATS, newGame, uid } from '../lib/model.js'
-import { loadPrefs, savePrefs, saveActive, loadActive } from '../lib/store.js'
+import { loadPrefs, savePrefs, saveActive, loadActive, outboxGames } from '../lib/store.js'
+import { dayKey } from '../lib/plan.js'
+import { warmedUp, warmupGame } from '../lib/coach.js'
 import { BOT_LEVELS, LEVEL_AVG, botName, levelForAverage, botAvgName, MIN_BOT_AVG, MAX_BOT_AVG } from '../lib/bot.js'
 import { cachedData } from '../lib/data.js'
 import { profileSummary } from '../lib/statsAgg.js'
@@ -34,6 +36,7 @@ export default function NewGame({ user }) {
   const [others, setOthers] = useState(() => last[kind]?.others || [])
   const [starter, setStarter] = useState(last[kind]?.starter ?? 0)
   const [confirmReplace, setConfirmReplace] = useState(false)
+  const [confirmWarm, setConfirmWarm] = useState(false)
   const [guestName, setGuestName] = useState('')
   const guests = p.guests || []
   const meta = KINDS[kind]
@@ -71,6 +74,12 @@ export default function NewGame({ user }) {
     if (tooFew) return
     const act = loadActive()
     if (act && !act.finishedAt && act.inputs?.length && !confirmReplace) { setConfirmReplace(true); return }
+    // Wedstrijd zonder warmgooien? Eerst even vragen (je eerste leg is anders je zwakste).
+    if (kind === 'x01' && others.length > 0 && p.warmGuard !== false && !confirmWarm) {
+      const today = dayKey(new Date())
+      const games = [...(cachedData()?.games || []), ...outboxGames()]
+      if (!warmedUp(games, today)) { setConfirmWarm(true); return }
+    }
     let cfg = { ...settings }
     if (kind === 'x01') {
       const legs = cfg.format === 'bestof' && allPlayers.length > 1 ? Math.ceil(cfg.legs / 2) : cfg.legs
@@ -154,6 +163,15 @@ export default function NewGame({ user }) {
 
       <Settings kind={kind} s={settings} set={set} multi={allPlayers.length > 1} />
 
+      {confirmWarm && (
+        <div className="warnbox">
+          <b>Nog niet warmgegooid vandaag.</b> In je wedstrijden is je eerste leg vaak je zwakste. Eerst 21 pijlen (7 rondes) op de 20? Daarna kom je hier terug.
+          <div className="grid2" style={{ marginTop: 8 }}>
+            <button className="btn primary" onClick={() => { const act = loadActive(); if (act && !act.finishedAt && act.inputs?.length && !confirmReplace) { setConfirmReplace(true); return } saveActive(warmupGame(dayKey(new Date()), '/new')); go('/play') }}>🔥 Eerst warmgooien</button>
+            <button className="btn" onClick={start}>Toch beginnen</button>
+          </div>
+        </div>
+      )}
       {confirmReplace && <div className="warnbox">Er loopt nog een spel. Start je nu, dan stopt dat spel (het blijft wel bewaard in je geschiedenis zoals het was).</div>}
       <div className="sticky-cta">
         <button className="btn primary block hero" onClick={start} disabled={tooFew}>{confirmReplace ? 'Toch nieuw spel starten' : `Start ${meta.label.split(' (')[0]}`}</button>

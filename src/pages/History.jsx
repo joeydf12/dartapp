@@ -88,8 +88,8 @@ export default function History({ user }) {
       setDel(null); load()
     } catch (e) { setErr(e.network ? 'Geen verbinding.' : e.message) }
   }
-  const played = useMemo(() => [...new Set((data?.games || []).map(g => g.kind))], [data])
-  const games = useMemo(() => (data ? [...data.games].reverse().filter(g => kind === 'all' || g.kind === kind) : []), [data, kind])
+  const played = useMemo(() => [...new Set((data?.games || []).filter(g => g.kind !== 'plan_log').map(g => g.kind))], [data])
+  const games = useMemo(() => (data ? [...data.games].reverse().filter(g => g.kind !== 'plan_log' && (kind === 'all' || g.kind === kind)) : []), [data, kind])
   const turnsOf = useMemo(() => {
     const m = new Map()
     for (const t of data?.turns || []) { if (!m.has(t.gameId)) m.set(t.gameId, []); m.get(t.gameId).push(t) }

@@ -6,6 +6,7 @@ import { setFavouriteDouble, checkoutHint } from '../lib/darts/checkouts.js'
 import { say, canSpeak } from '../lib/caller.js'
 import { isPossibleTurnScore } from '../lib/darts/rules.js'
 import { Screen, Card, Chips } from '../components/ui.jsx'
+import { SetupPicker } from './PlanExtras.jsx'
 
 const DOUBLES = [null, 20, 16, 18, 12, 10, 8, 25]
 
@@ -22,6 +23,13 @@ function Preferences() {
     setQErr(''); set({ quick: [...new Set(nums)] }); setText([...new Set(nums)].join(' '))
   }
   return (
+    <>
+    <Card title="Uitrusting"><SetupPicker /></Card>
+    <Card title="Training">
+      <div className="field"><label>Vragen om eerst warm te gooien als je een wedstrijd start</label>
+        <Chips value={p.warmGuard !== false} onChange={v => set({ warmGuard: v })} options={[{ value: true, label: 'Aan' }, { value: false, label: 'Uit' }]} />
+        <div className="muted small">Telt als warmgegooid: een Score Training (max. 10 rondes) of de warm-up uit je schema, dezelfde dag.</div></div>
+    </Card>
     <Card title="Invoer en uitgooien">
       <div className="field"><label>Standaard invoer bij X01</label>
         <Chips value={p.entry} onChange={v => set({ entry: v })} options={[{ value: 'total', label: 'Totaal per beurt' }, { value: 'darts', label: 'Per dart' }]} /></div>
@@ -39,6 +47,7 @@ function Preferences() {
         <Chips value={p.favDouble} onChange={v => { set({ favDouble: v }); setFavouriteDouble(v) }} options={DOUBLES.map(d => ({ value: d, label: d == null ? 'Geen' : d === 25 ? 'Bull' : `D${d}` }))} />
         <div className="muted small">Voorbeeld: 81 → {checkoutHint(81)} · 64 → {checkoutHint(64)} · 48 → {checkoutHint(48)}</div></div>
     </Card>
+    </>
   )
 }
 

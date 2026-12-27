@@ -6,9 +6,10 @@ import React, { useMemo, useState } from 'react'
 import { useData } from '../lib/data.js'
 import { loadActive, saveActive, loadPrefs, savePrefs, enqueue, outboxGames } from '../lib/store.js'
 import { toPayload } from '../lib/model.js'
-import { buildPlan, planProgress, challengeGame, logGame, challengeTrend, defaultPlanSettings, dayKey, daysBetween, PHASES, CHALLENGES, trainerFocus, playedFlex, levelRows } from '../lib/plan.js'
+import { buildPlan, planProgress, challengeGame, logGame, challengeTrend, defaultPlanSettings, dayKey, daysBetween, PHASES, CHALLENGES, trainerFocus, playedFlex, levelRows, MINUTES, dayMinutes } from '../lib/plan.js'
 import { Screen, Card, go } from '../components/ui.jsx'
 import { LineChart } from '../components/charts.jsx'
+import { DayReport, WeekReport, NoteBox, SetupCompare, TourneyCard, RoutineCard } from './PlanExtras.jsx'
 
 const DOW = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za']
 const dayLabel = k => { const [y, m, d] = k.split('-').map(Number); const x = new Date(y, m - 1, d); return { dow: DOW[x.getDay()], d, m } }
@@ -83,7 +84,8 @@ export default function Plan() {
   }, [data, logged])
   const games = useMemo(() => all.filter(g => g.config?.plan), [all])
   const plan = useMemo(() => buildPlan(cfg.start, cfg.event, { focus: focus?.order || [], played: playedFlex(games) }), [cfg, focus, games])
-  const progress = useMemo(() => planProgress(plan, games, all.filter(g => g.finishedAt), focus?.base), [plan, games, all, focus])
+  const progress = useMemo(() => planProgress(plan, games, all, focus?.base), [plan, games, all, focus])
+  const full = useMemo(() => ({ games: all, turns: data?.turns || [] }), [all, data])
   const rows = useMemo(() => levelRows({ games: all }, plan, focus?.base), [all, plan, focus])
   const day = progress.days.find(d => d.day === sel) || progress.days[0]
   const toGo = daysBetween(today, cfg.event)
@@ -146,7 +148,8 @@ export default function Plan() {
       </div>
 
       <Card title={`${longDay(day.day)} · ${phase.name}`} className={day.day === today ? 'highlight' : ''}>
-        <div className="muted small" style={{ marginBottom: 10 }}>{phase.tip}</div>
+        {day.done && <div className="day-done">✅ Dag klaar! {day.day === today ? 'Goed bezig, morgen weer.' : ''}</div>}
+        <div className="muted small" style={{ marginBottom: 10 }}>{phase.tip} <span className="nowrap">· ±{dayMinutes(day)} min</span></div>
         {day.items.map(it => {
           const c = CHALLENGES[it.id]
           const isOpen = open === it.key
@@ -154,7 +157,7 @@ export default function Plan() {
             <div key={it.key} className={`plan-item ${it.done ? 'done' : ''}`}>
               <button className="plan-item-head" onClick={() => setOpen(isOpen ? null : it.key)} aria-expanded={isOpen}>
                 <span className="check" aria-hidden="true">{it.done ? '✅' : it.running ? '⏳' : '⬜'}</span>
-                <span className="plan-item-text"><b>{c.icon} {c.title}{it.flex ? ' 🎛️' : ''}</b><span className="muted small">{c.short}{it.goal != null ? ` · doel ${c.better === 'low' ? '≤' : '≥'} ${it.goal.toFixed(c.fmt)}${c.unit && c.unit !== 'hoogste' ? ` ${c.unit}` : ''}` : ''}</span></span>
+                <span className="plan-item-text"><b>{c.icon} {c.title}{it.flex ? ' 🎛️' : ''}</b><span className="muted small">{c.short} · ±{MINUTES[it.id] || 5} min{it.goal != null ? ` · doel ${c.better === 'low' ? '≤' : '≥'} ${it.goal.toFixed(c.fmt)}${c.unit && c.unit !== 'hoogste' ? ` ${c.unit}` : ''}` : ''}</span></span>
                 <span className="plan-item-res">{it.best?.label || (it.running ? 'bezig' : '')}{it.pr ? ' 🏅' : it.goalMet ? ' 🎯' : ''}</span>
               </button>
               {isOpen && (
@@ -167,6 +170,7 @@ export default function Plan() {
                         ? `Nog geen 3 keer gespeeld: doel geschat uit je wedstrijden (verwacht ±${it.level.guess}). Na 3 keer past het doel zich aan jouw niveau aan.`
                         : it.goal != null ? 'Na 3 keer past het doel zich aan jouw niveau aan.' : ''}
                     {it.flex && ' 🎛️ Deze challenge kiest de trainer op je zwakste punt.'}
+                    {it.viaMatch && ' ✅ Afgevinkt met je wedstrijd van die dag.'}
                   </div>
                   {it.tries.filter(r => r.done).length > 1 && <div className="muted small" style={{ marginTop: 6 }}>Pogingen: {it.tries.filter(r => r.done).map(r => r.label).join(' · ')}</div>}
                   {confirm === it.key && <div className="warnbox small" style={{ marginTop: 8 }}>Je hebt nog een lopend spel. Nog een keer tikken start de challenge en vervangt dat spel.</div>}
@@ -188,7 +192,11 @@ export default function Plan() {
           )
         })}
         {loading && !data && <div className="muted small">Resultaten laden…</div>}
+        {day.day <= today && <NoteBox day={day.day} games={all} onSaved={g => setLogged(l => [...l, g])} />}
       </Card>
+
+      {(day.phase === 'event' || day.phase === 'taper') && <TourneyCard day={day.day} />}
+      {day.day <= today && <DayReport data={full} day={day.day} extra={day.extra || []} />}
 
       {notes.length > 0 && (
         <Card title="Trainer">
@@ -197,6 +205,9 @@ export default function Plan() {
       )}
 
       <Levels rows={rows} focus={focus} />
+      <WeekReport data={full} />
+      <SetupCompare data={full} />
+      <RoutineCard />
 
       <Card title="Waarom dit schema">
         <div className="small">

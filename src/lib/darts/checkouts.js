@@ -89,3 +89,12 @@ export function checkoutHint(remaining, dartsLeft = 3) {
   const route = checkoutRoute(remaining, dartsLeft)
   return route ? route.map(dartLabel).join(' · ') : null
 }
+
+// Welke buren van je eerste (single) pijl laten je bust gaan? Bijv. 7 → S3: de 17 en 19 ernaast = bust.
+const BOARD_RING = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5]
+export function bustNeighbours(remaining, dart) {
+  if (!dart || dart.m !== 1 || dart.n === 25 || remaining > 60) return []
+  const i = BOARD_RING.indexOf(dart.n)
+  if (i < 0) return []
+  return [BOARD_RING[(i + 19) % 20], BOARD_RING[(i + 1) % 20]].filter(n => remaining - n < 2)
+}
