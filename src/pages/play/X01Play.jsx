@@ -34,7 +34,11 @@ export default function X01Play({ game, view, apply, undoLast, replace, rematch,
   // Niet zelf aan de beurt: bot gooit, of (online) de tegenstander.
   const waiting = botTurn || !!remoteTurn
   const remNow = current != null ? raw.remaining[current] : 0
-  const entry = game.config.entry || 'total'
+  const chosen = game.config.entry || 'total'
+  // Bij uitgooien (rest ≤ 100) vanzelf per pijl, zodat je precies ziet waar je de dubbel mist.
+  // Alleen voor jezelf; uit te zetten bij Instellingen.
+  const finishDarts = chosen === 'total' && loadPrefs().finishDarts !== false && current != null && players[current]?.type === 'me' && raw.out === 'double' && raw.isIn[current] && remNow <= 100
+  const entry = finishDarts ? 'darts' : chosen
   const last = view.turns[view.turns.length - 1]
   const legTurns = view.turns.filter(t => t.legNumber === leg.number)
   const [editing, setEditing] = useState(null)
@@ -44,7 +48,7 @@ export default function X01Play({ game, view, apply, undoLast, replace, rematch,
   const rules = current != null ? rulesFor(remNow, current) : null
 
   const setEntry = e => { savePrefs({ entry: e }); setGame({ ...game, config: { ...game.config, entry: e } }) }
-  const info = !view.finished && entry === 'total' && current != null ? finishInfo(remNow, raw.out, 3, raw.isIn[current]) : null
+  const info = !view.finished && (entry === 'total' || finishDarts) && current != null ? finishInfo(remNow, raw.out, 3, raw.isIn[current]) : null
   const canEdit = t => !online && !!replace && players[t.player]?.type !== 'bot'
   const dartsInLeg = p => legTurns.filter(t => t.player === p).reduce((a, t) => a + t.dartsThrown, 0)
 
@@ -90,8 +94,8 @@ export default function X01Play({ game, view, apply, undoLast, replace, rematch,
       {slot && !view.finished && !editing && createPortal(
           <span className="row">
             <button className={`btn ghost tiny ${showStats ? 'on' : ''}`} onClick={() => setShowStats(s => !s)} aria-expanded={showStats} aria-label="Stats van dit spel">📊</button>
-            <button className="btn ghost tiny" onClick={() => setEntry(entry === 'total' ? 'darts' : 'total')} aria-label={entry === 'total' ? 'Invoer per dart' : 'Invoer per totaal'}>
-              {entry === 'total' ? '🎯 Per dart' : '🔢 Totaal'}
+            <button className="btn ghost tiny" onClick={() => setEntry(chosen === 'total' ? 'darts' : 'total')} aria-label={chosen === 'total' ? 'Invoer per dart' : 'Invoer per totaal'}>
+              {chosen === 'total' ? '🎯 Per dart' : '🔢 Totaal'}
             </button>
           </span>, slot)}
       <div className={`board ${solo ? 'solo' : n > 2 ? 'multi' : ''}`}>
@@ -137,6 +141,7 @@ export default function X01Play({ game, view, apply, undoLast, replace, rematch,
             <>
               {n > 2 && <div className="muted small center">Aan de beurt: <b>{names[current]}</b></div>}
               {info && !(info.kind === 'double' && !info.route?.[1]) && <FinishInfo info={info} />}
+              {finishDarts && <div className="muted small center">🎯 Uitgooien: tik je pijlen één voor één (zo zie je later waar je de dubbel mist)</div>}
             </>
           )}
           <div className={`play-pad ${waiting || syncing ? 'overlay' : ''}`}>

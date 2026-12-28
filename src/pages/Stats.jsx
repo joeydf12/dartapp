@@ -8,6 +8,7 @@ import Dartboard from '../components/Dartboard.jsx'
 import { AimArea, DoubleAim } from '../components/DartAnalysis.jsx'
 import { Screen, Card, Stat, Chips, Tabs, dateNl, go } from '../components/ui.jsx'
 import { LineChart, BarChart, HBars, DoubleBoard } from '../components/charts.jsx'
+import { WhereDarts } from './play/Games.jsx'
 
 const OUT_OPTS = [{ value: 'all', label: 'Elke uitgooi' }, { value: 'double', label: 'Dubbel uit' }, { value: 'master', label: 'Master uit' }, { value: 'straight', label: 'Straight uit' }]
 const X01_TABS = [
@@ -848,6 +849,7 @@ function ScoreStats({ st }) {
           <Stat label="180's" value={s.s180} />
         </div>
       </Card>
+      <Card title="Waar landen je pijlen (Score Training)"><WhereDarts br={s.where} total={s.turns} /></Card>
       <Card title="Gemiddelde per sessie"><LineChart label="gemiddelde per sessie" points={s.perGame.map(p => ({ y: p.avg, at: p.at }))} refLine={s.avg} /></Card>
     </>
   )

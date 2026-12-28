@@ -26,6 +26,13 @@ function Preferences() {
     <>
     <Card title="Uitrusting"><SetupPicker /></Card>
     <Card title="Training">
+      <div className="field" style={{ marginBottom: 12 }}><label>Bij uitgooien (rest 100 of minder) vanzelf per pijl invoeren</label>
+        <Chips value={p.finishDarts !== false} onChange={v => set({ finishDarts: v })} options={[{ value: true, label: 'Aan' }, { value: false, label: 'Uit' }]} />
+        <div className="muted small">Scoren vul je als totaal in (met voorspellen), uitgooien per pijl. Dan weet de app precies op welke dubbel je mikte en waar je miste.</div></div>
+      <div className="field" style={{ marginBottom: 12 }}><label>Score Training en warmgooien</label>
+        <Chips value={p.scoreEntry || 'total'} onChange={v => set({ scoreEntry: v })} options={[{ value: 'total', label: 'Totaal + voorspellen' }, { value: 'darts', label: 'Per dart' }]} /></div>
+      <div className="field" style={{ marginBottom: 12 }}><label>Uitgooi-trainingen (Random Checkout, Catch 40, 121)</label>
+        <Chips value={p.coEntry || 'darts'} onChange={v => set({ coEntry: v })} options={[{ value: 'darts', label: 'Per dart' }, { value: 'total', label: 'Totaal' }]} /></div>
       <div className="field"><label>Vragen om eerst warm te gooien als je een wedstrijd start</label>
         <Chips value={p.warmGuard !== false} onChange={v => set({ warmGuard: v })} options={[{ value: true, label: 'Aan' }, { value: false, label: 'Uit' }]} />
         <div className="muted small">Telt als warmgegooid: een Score Training (max. 10 rondes) of de warm-up uit je schema, dezelfde dag.</div></div>

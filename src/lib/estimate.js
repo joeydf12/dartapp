@@ -168,7 +168,8 @@ const sameDarts = (a, b) => {
 // schatting klopt op je echte per-pijl beurten.
 export function estimatedStats(data) {
   const turns = (data?.turns || []).filter(t => t.side === 'me')
-  const x01 = new Set((data?.games || []).filter(g => g.kind === 'x01').map(g => g.id))
+  // X01 en Score Training: in beide mik je bij het scoren op de 20.
+  const x01 = new Set((data?.games || []).filter(g => g.kind === 'x01' || g.kind === 'score_training').map(g => g.id))
   const own = turns.filter(t => x01.has(t.gameId))
   const model = aimModel(own)
   const table = scoreTable(model, guessMemory(own))
@@ -232,11 +233,37 @@ export function guessDarts(score, table) {
 let cache = { data: null, extra: 0, table: null }
 export function suggestionTable(data, extraTurns = []) {
   if (cache.table && cache.data === data && cache.extra === extraTurns.length) return cache.table
-  const x01 = new Set((data?.games || []).filter(g => g.kind === 'x01').map(g => g.id))
+  // X01 en Score Training: in beide mik je bij het scoren op de 20.
+  const x01 = new Set((data?.games || []).filter(g => g.kind === 'x01' || g.kind === 'score_training').map(g => g.id))
   const turns = [...(data?.turns || []).filter(t => t.side === 'me' && x01.has(t.gameId)), ...extraTurns]
   cache = { data, extra: extraTurns.length, table: scoreTable(aimModel(turns), guessMemory(turns)) }
   return cache.table
 }
 // Mag de app bij deze beurt vragen welke pijlen het waren?
+export const shouldAskTraining = t => !!t && t.mode !== 'darts' && Number.isInteger(t.score) && t.score >= 0 && t.score <= 180 && !t.input?.guess && !t.input?.guessSkipped
 export const shouldAskDarts = t => !!t && t.mode !== 'darts' && !t.isBust && !t.isCheckout && t.dartsThrown === 3 &&
   t.remainingBefore != null && t.remainingBefore > ESTIMATE_ABOVE && t.score >= 0 && t.score <= 180 && !t.input?.guess && !t.input?.guessSkipped
+
+// ── Waar landen je pijlen als je op de 20 mikt (Score Training, warmgooien) ──
+// Werkt op beurten met bekende pijlen: per dart ingevoerd of bevestigd bij het voorspellen.
+// Per pijl 1/2/3 alleen bij per-dart invoer (bij bevestigen weet je de volgorde niet).
+export function scoringBreakdown(turns) {
+  const known = turns.map(t => ({ t, ds: knownDarts(t) })).filter(x => x.ds.length === 3)
+  const ds = known.flatMap(x => x.ds)
+  if (!ds.length) return null
+  const n = ds.length, c = f => ds.filter(f).length
+  const pctOf = k => Math.round((k / n) * 1000) / 10
+  const ordered = known.filter(x => x.t.mode === 'darts')
+  const pos = [0, 1, 2].map(i => {
+    const p = ordered.map(x => x.ds[i]).filter(Boolean)
+    return p.length ? Math.round((p.reduce((a, d) => a + d.m * d.n, 0) / p.length) * 10) / 10 : null
+  })
+  return {
+    darts: n, turns: known.length,
+    in20: pctOf(c(d => d.n === 20)), t20: pctOf(c(d => d.n === 20 && d.m === 3)),
+    one: pctOf(c(d => d.n === 1)), five: pctOf(c(d => d.n === 5)), twelve: pctOf(c(d => d.n === 12)), eighteen: pctOf(c(d => d.n === 18)),
+    trebles: pctOf(c(d => d.m === 3)), miss: pctOf(c(d => d.m === 0)),
+    left: c(d => [5, 12, 9].includes(d.n)), right: c(d => [1, 18, 4].includes(d.n)),
+    perDart: ordered.length ? pos : null, orderedTurns: ordered.length,
+  }
+}

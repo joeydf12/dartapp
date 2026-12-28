@@ -7,7 +7,7 @@
 //  • uitgooi-% per kans: uitgegooide beurten / beurten die begonnen op een uitgooibare rest
 import { computePlayerStats, SCORE_BANDS } from './darts/stats.js'
 import { canCheckout, isOnDouble } from './darts/rules.js'
-import { knownDarts, confirmedDarts } from './estimate.js'
+import { knownDarts, confirmedDarts, scoringBreakdown } from './estimate.js'
 import { CRICKET_NUMBERS } from './games/cricket.js'
 import { scoreRecipes } from './replay.js'
 
@@ -384,6 +384,7 @@ function scoreStats(games, mine) {
   return {
     turns: mine.length, avg: d ? (sum(mine, t => t.score) / d) * 3 : null, best: perGame.length ? Math.max(...perGame.map(x => x.avg ?? 0)) : null,
     high: mine.length ? Math.max(...mine.map(t => t.score)) : null, s100: mine.filter(t => t.score >= 100).length, s140: mine.filter(t => t.score >= 140).length, s180: mine.filter(t => t.score === 180).length, perGame,
+    where: scoringBreakdown(mine),
   }
 }
 

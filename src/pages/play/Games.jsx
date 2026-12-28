@@ -1,11 +1,14 @@
 // Speelschermen voor de trainings- en feestspellen.
-import React, { useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Card } from '../../components/ui.jsx'
 import DartInput from '../../components/DartInput.jsx'
 import { playerName } from '../../lib/model.js'
 import { turnRules } from '../../lib/darts/x01rules.js'
 import { ResultCard, PlayersBar, useDartTurn, DartChips, dartLabelShort } from './Shared.jsx'
 import { TotalPad, DartPad, FinishInfo, finishInfo } from './x01pads.jsx'
+import GuessPrompt from './GuessPrompt.jsx'
+import { loadPrefs, savePrefs } from '../../lib/store.js'
+import { shouldAskTraining, scoringBreakdown } from '../../lib/estimate.js'
 
 const tName = (n, need) => (n === 25 ? (need === 'double' || need === 'treble' ? 'Bull' : 'Bull/25') : `${need === 'double' ? 'D' : need === 'treble' ? 'T' : ''}${n}`)
 const NEED_LABEL = { any: 'elk vak telt', single: 'alleen single', double: 'alleen dubbel', treble: 'alleen treble' }
@@ -120,46 +123,95 @@ export function RoundsPlay({ game, view, apply, undoLast, rematch, err, user, do
 }
 
 // ── Score Training ──────────────────────────────────────────────────────────
-export function ScorePlay({ game, view, apply, undoLast, rematch, err, user, done, finish }) {
+export function ScorePlay({ game, view, apply, undoLast, rematch, err, user, done, finish, replace, setGame }) {
   const names = view.players.map(p => playerName(p, user))
   const raw = view.raw
   const rules = turnRules(999, { out: 'straight' })
+  const entry = (game.config.entry || loadPrefs().scoreEntry) === 'darts' ? 'darts' : 'total'
+  const setEntry = e => { savePrefs({ scoreEntry: e }); setGame?.({ ...game, config: { ...game.config, entry: e } }) }
+  // Beurten met hun invoer (voor het voorspellen en de analyse).
+  const withInput = useMemo(() => view.turns.map(t => ({ ...t, remainingBefore: null, input: game.inputs.find(i => i.id === t.id) || {} })), [view.turns, game.inputs])
+  const mine = withInput.filter(t => view.players[t.player]?.type === 'me')
+
+  // Na een totaal: vragen welke pijlen het waren (zoals bij X01, kan uit bij Instellingen).
+  const [askId, setAskId] = useState(null)
+  useEffect(() => {
+    const t = withInput[withInput.length - 1]
+    if (!t || view.players[t.player]?.type !== 'me') return
+    setAskId(loadPrefs().askDarts !== false && replace && shouldAskTraining(t) ? t.id : null)
+  }, [view.turns.length])
+  const askTurn = askId ? mine.find(t => t.id === askId && shouldAskTraining(t)) : null
+  const answer = extra => {
+    const orig = game.inputs.find(i => i.id === askId)
+    setAskId(null)
+    if (orig) replace(askId, { ...orig, ...extra })
+  }
+  const br = scoringBreakdown(mine)
+
   return (
     <>
       <div className="muted small center">Score Training · {raw.rounds ? `ronde ${Math.min(raw.round, raw.rounds)} van ${raw.rounds}` : `ronde ${raw.round} (onbeperkt)`}</div>
       <PlayersBar view={view} names={names} value={i => (raw.avg[i] == null ? '–' : raw.avg[i].toFixed(1))} sub={i => `${raw.points[i]} punten · gem.`} />
-      <ScoreStrip turns={view.turns} />
+      <ScoreStrip turns={withInput} />
       {err && <div className="err">{err}</div>}
-      {view.finished ? (
+      {view.finished && !askTurn ? (
         <ResultCard game={game} view={view} names={names} done={done} undoLast={undoLast} rematch={rematch}
-          extra={<div className="detail" style={{ marginTop: 8 }}>
-            <div><b>{raw.avg[0]?.toFixed(1) ?? '–'}</b><span>gemiddelde</span></div>
-            <div><b>{Math.max(0, ...view.turns.filter(t => t.player === 0).map(t => t.score))}</b><span>hoogste</span></div>
-            <div><b>{view.turns.filter(t => t.player === 0 && t.score >= 100).length}</b><span>100+</span></div>
-          </div>} />
+          extra={<>
+            <div className="detail" style={{ marginTop: 8 }}>
+              <div><b>{raw.avg[0]?.toFixed(1) ?? '–'}</b><span>gemiddelde</span></div>
+              <div><b>{Math.max(0, ...view.turns.filter(t => t.player === 0).map(t => t.score))}</b><span>hoogste</span></div>
+              <div><b>{view.turns.filter(t => t.player === 0 && t.score >= 100).length}</b><span>100+</span></div>
+            </div>
+            <WhereDarts br={br} total={mine.length} />
+          </>} />
+      ) : askTurn ? (
+        <GuessPrompt key={askTurn.id} turn={askTurn} extraTurns={mine}
+          onAnswer={(darts, how, rejected) => answer({ guess: darts, guessPick: how, ...(rejected ? { guessRejected: rejected } : {}) })}
+          onSkip={rejected => answer({ guessSkipped: true, ...(rejected ? { guessRejected: rejected } : {}) })} />
       ) : (
         <>
           {names.length > 1 && <div className="muted small center">Aan de beurt: <b>{names[view.current]}</b></div>}
-          <TotalPad key={view.turns.length} remaining={999} rules={{ ...rules, canOut: false, bust: () => null, doubleRange: () => ({ min: 0, max: 0 }) }} onSubmit={inp => apply({ score: inp.score })} simple />
+          {entry === 'darts'
+            ? <DartPad key={view.turns.length} remaining={999} rules={rules} onSubmit={apply} />
+            : <TotalPad key={view.turns.length} remaining={999} rules={{ ...rules, canOut: false, bust: () => null, doubleRange: () => ({ min: 0, max: 0 }) }} onSubmit={inp => apply({ score: inp.score })} simple />}
           <div className="row between">
-            <button className="btn" onClick={undoLast} disabled={!game.inputs.length}>↶ Ongedaan</button>
+            <button className="btn" onClick={() => { setAskId(null); undoLast() }} disabled={!game.inputs.length}>↶ Ongedaan</button>
+            {setGame && <button className="btn ghost small" onClick={() => setEntry(entry === 'total' ? 'darts' : 'total')}>{entry === 'total' ? '🎯 Per dart' : '🔢 Totaal'}</button>}
             {!raw.rounds && <button className="btn primary" onClick={finish} disabled={!game.inputs.length}>✓ Klaar, opslaan</button>}
           </div>
+          {br && <WhereDarts br={br} total={mine.length} live />}
         </>
       )}
     </>
   )
 }
+
+// Waar landden je pijlen (bekende pijlen: per dart of bevestigd).
+export function WhereDarts({ br, total, live }) {
+  if (!br) return total ? <div className="muted small" style={{ marginTop: 8 }}>Bevestig je pijlen na elke beurt (of gooi per dart), dan zie je hier waar ze landen.</div> : null
+  return (
+    <div className={`wheredarts ${live ? 'live' : ''}`}>
+      <div className="muted small">{br.darts} pijlen bekend{total ? ` (${br.turns} van ${total} beurten)` : ''}</div>
+      <div className="wd-row">
+        <span><b>{br.in20}%</b> in de 20</span><span><b>{br.t20}%</b> T20</span>
+        <span className={br.five + br.twelve > br.one + br.eighteen + 5 ? 'warn' : ''}><b>{(br.five + br.twelve).toFixed(1)}%</b> links (5/12)</span>
+        <span className={br.one + br.eighteen > br.five + br.twelve + 5 ? 'warn' : ''}><b>{(br.one + br.eighteen).toFixed(1)}%</b> rechts (1/18)</span>
+      </div>
+      {br.perDart && <div className="muted small">Per pijl (per dart ingevoerd, {br.orderedTurns} beurten): 1e {br.perDart[0] ?? '–'} · 2e {br.perDart[1] ?? '–'} · 3e {br.perDart[2] ?? '–'}</div>}
+    </div>
+  )
+}
 function ScoreStrip({ turns }) {
   if (!turns.length) return null
-  return <div className="legturns solo"><div className="legturns-col">{turns.slice(-12).map(t => <span key={t.seq} className={`ts ${t.score >= 100 ? 'high' : ''}`}>{t.score}</span>)}</div></div>
+  return <div className="legturns solo"><div className="legturns-col">{turns.slice(-12).map(t => <span key={t.seq} className={`ts ${t.score >= 100 ? 'high' : ''}`} title={t.input?.guess ? 'pijlen bevestigd' : undefined}>{t.score}{t.mode === 'darts' || t.input?.guess ? '·' : ''}</span>)}</div></div>
 }
 
 // ── Uitgooi-trainingen ──────────────────────────────────────────────────────
 const CO_TITLE = { checkout121: '121 Checkout', checkout170: '170 Checkout', catch40: 'Catch 40', random_checkout: 'Random Checkout' }
 export function CheckoutPlay({ game, view, apply, undoLast, rematch, err, done }) {
   const raw = view.raw
-  const [entry, setEntry] = useState(game.config.entry || 'total')
+  const [entry, setEntryState] = useState(game.config.entry || 'total')
+  const setEntry = e => { savePrefs({ coEntry: e }); setEntryState(e) }
   const rules = turnRules(raw.remaining, { out: 'double' })
   const s = raw.summary
   const last = raw.attempts[raw.attempts.length - 1]

@@ -217,7 +217,12 @@ export function defaultPlanSettings(now = new Date()) {
 export function challengeGame(item, day, prefs = {}) {
   const c = CHALLENGES[item.id]
   const players = c.players ? c.players() : [{ id: 'me', name: 'Ik', type: 'me' }]
-  const entry = c.kind === 'x01' || c.kind === 'score_training' ? (prefs.entry || c.config.entry || 'total') : (c.config.entry || 'total')
+  // Trainingen: standaard alle pijlen invullen. Score Training met voorspellen (of per dart),
+  // uitgooien per dart, zodat je ziet waar je de dubbel mist.
+  const CO = ['random_checkout', 'catch40', 'checkout121', 'checkout170']
+  const entry = c.kind === 'x01' ? (prefs.entry || 'total')
+    : c.kind === 'score_training' ? (prefs.scoreEntry || 'total')
+      : CO.includes(c.kind) ? (prefs.coEntry || 'darts') : (c.config.entry || 'total')
   return newGame({ kind: c.kind, players, config: { starter: 0, ...c.config, entry, plan: { day, item: item.key, id: item.id } } })
 }
 

@@ -20,7 +20,7 @@ import { saveActive, loadActive, savePrefs } from '../lib/store.js'
 const user = { displayName: 'Joey', username: 'joey' }
 const btn = name => screen.getByRole('button', { name })
 
-beforeEach(() => { localStorage.clear(); localStorage.setItem('dartapp.prefs', JSON.stringify({ askDarts: false })); vi.useFakeTimers(); location.hash = '#/play'; vi.clearAllMocks() })
+beforeEach(() => { localStorage.clear(); localStorage.setItem('dartapp.prefs', JSON.stringify({ askDarts: false, finishDarts: false })); vi.useFakeTimers(); location.hash = '#/play'; vi.clearAllMocks() })
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
 const start = (o) => { saveActive(newGame(o)); return render(<Play user={user} />) }
@@ -349,5 +349,39 @@ describe('scherm: online', () => {
     await act(async () => { fireEvent.click(btn('Maak code')) })
     expect(screen.getByText('ABC234')).toBeTruthy()
     expect(screen.getByText(/Wachten op je tegenstander/)).toBeTruthy()
+  })
+})
+
+describe('scherm: pijlen invullen bij trainen', () => {
+  const lastInput = () => loadActive().inputs.at(-1)
+  beforeEach(() => savePrefs({ askDarts: true }))
+
+  it('Score Training: na elke beurt de pijlen voorspellen en bevestigen', () => {
+    start({ kind: 'score_training', mode: 'solo', config: { rounds: 3, starter: 'me' } })
+    fireEvent.click(btn('45'))
+    expect(screen.getByText('Heb je dit gegooid?')).toBeTruthy()
+    fireEvent.click(btn(/Klopt$/))
+    expect(lastInput()).toMatchObject({ score: 45, guessPick: 'first' })
+    expect(lastInput().guess).toHaveLength(3)
+    // Lage score: ook vragen (bij trainen telt elke beurt).
+    fireEvent.click(btn('26'))
+    expect(screen.getByText('Heb je dit gegooid?')).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Overslaan' })[0])
+    expect(lastInput()).toMatchObject({ guessSkipped: true })
+    expect(screen.getByText(/pijlen bekend/)).toBeTruthy()
+  })
+
+  it('Score Training per dart', () => {
+    start({ kind: 'score_training', mode: 'solo', config: { rounds: 3, starter: 'me', entry: 'darts' } })
+    fireEvent.click(screen.getAllByRole('button', { name: 'T20' })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: '5' })[0]); fireEvent.click(screen.getAllByRole('button', { name: '1' })[0])
+    expect(lastInput()).toMatchObject({ mode: 'darts' })
+    expect(screen.queryByText('Heb je dit gegooid?')).toBeNull()
+  })
+
+  it('X01: bij uitgooien vanzelf per pijl', () => {
+    savePrefs({ askDarts: false, finishDarts: true })
+    start({ kind: 'x01', mode: 'solo', config: { startScore: 81, legs: 1, doubleOut: true, starter: 'me', entry: 'total' } })
+    expect(screen.getByText(/tik je pijlen één voor één/)).toBeTruthy()
   })
 })
