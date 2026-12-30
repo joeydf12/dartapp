@@ -166,7 +166,7 @@ function X01Overview({ st }) {
           <Stat label="verloren" value={o.lost} />
           <Stat label="legs uitgegooid" value={st.legs.won} sub={`van ${st.legs.played}`} />
           <Stat label="beste leg" value={st.legs.best ? `${st.legs.best} dts` : '–'} />
-          <Stat label="busts" value={st.bust} sub={fmtPct(st.bustPct)} />
+          <Stat label="busts" value={st.bust} sub={st.missBust ? `+${st.missBust} als mis geteld` : fmtPct(st.bustPct)} />
         </div>
       </Card>
       <Form o={o} form={st.form} />
@@ -222,7 +222,7 @@ function X01Insight({ st }) {
         <Card title="Rest achterlaten">
           <div className="stats-grid two">
             <Stat accent label="op een dubbel achtergelaten" value={fmtPct(i.setup.pct)} sub={`${i.setup.good}/${i.setup.n}`} />
-            <Stat label="busts" value={st.bust} sub={fmtPct(st.bustPct)} />
+            <Stat label="busts" value={st.bust} sub={st.missBust ? `+${st.missBust} als mis geteld` : fmtPct(st.bustPct)} />
           </div>
           <div className="muted small" style={{ marginTop: 8 }}>Beurten die op 170 of minder begonnen en niet uitgingen: hoe vaak stond je daarna op een dubbel (2–40 even, of 50)?</div>
           {i.bustRest.length > 0 && <><div className="gs-sub">Vaakst gebust vanaf</div><div className="pills">{i.bustRest.map(b => <span key={b.rest} className="pill">{b.rest}<em>×{b.n}</em></span>)}</div></>}

@@ -3,6 +3,17 @@
 import { createClient } from '@supabase/supabase-js'
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js'
 
+// AI-coach (edge function 'coach'): stuurt een samenvatting van je cijfers, krijgt een analyse terug.
+export async function askCoach(context, question = '') {
+  let res
+  try {
+    res = await fetch(`${SUPABASE_URL}/functions/v1/coach`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY }, body: JSON.stringify({ token: getToken(), context, question }) })
+  } catch { throw new Error('Geen verbinding. Probeer het later opnieuw.') }
+  const out = await res.json().catch(() => ({}))
+  if (!res.ok || out.error) throw new Error(out.error || `De coach gaf een fout (${res.status}).`)
+  return out
+}
+
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 })

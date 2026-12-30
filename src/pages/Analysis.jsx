@@ -5,6 +5,7 @@ import { useData } from '../lib/data.js'
 import { hundredStats, FMT } from '../lib/deepStats.js'
 import { estimatedStats } from '../lib/estimate.js'
 import { Screen, Card, Chips, go } from '../components/ui.jsx'
+import { CoachCard, FlowCard } from '../components/CoachCard.jsx'
 
 const show = it => v => FMT[it.f](v)
 
@@ -23,6 +24,8 @@ export default function Analysis() {
       {hs && hs.x01Games === 0 && (
         <Card><div className="empty">📊<div>Speel eerst een paar X01-potjes.</div><button className="btn primary" style={{ marginTop: 12 }} onClick={() => go('/new')}>Speel een spel</button></div></Card>
       )}
+      {data && <CoachCard data={data} />}
+      {data && <FlowCard data={data} />}
       {hs && hs.x01Games > 0 && (
         <>
           <Card title={`Wat valt op in je laatste ${hs.recentN} spellen`}>

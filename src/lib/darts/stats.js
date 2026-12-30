@@ -20,7 +20,7 @@ function emptyStats(playerId) {
     bands: Object.fromEntries(SCORE_BANDS.map(b => [b, 0])),
     scores60Plus: 0, scores80Plus: 0, scores100Plus: 0, scores140Plus: 0, scores180: 0,
     highestTurn: null, lowestTurn: null,
-    highestCheckout: null, checkouts: 0, busts: 0,
+    highestCheckout: null, checkouts: 0, busts: 0, missBusts: 0,
     doublesAttempted: 0, doublesHit: 0, checkoutPct: null,
     doubles: {}, // { [target]: { attempted, hit } } — per dart, of bij totaalinvoer de gekozen dubbel
     mostMissedDouble: null,
@@ -28,6 +28,10 @@ function emptyStats(playerId) {
     doubleUnknown: 0, // beurten waarbij op een dubbel gegooid kan zijn maar het aantal onbekend is (oude invoer)
   }
 }
+
+// Bust bij totaalinvoer op een rest van 50 of minder: telt als drie keer mis.
+export const MISS_BUST_MAX = 50
+export const isMissBust = t => !!t.isBust && t.mode !== 'darts' && t.remainingBefore != null && t.remainingBefore <= MISS_BUST_MAX
 
 const avg = (points, darts) => (darts ? (points / darts) * 3 : null)
 
@@ -42,8 +46,12 @@ export function computePlayerStats(turns) {
     s.turns++
     s.darts += t.dartsThrown
     s.points += t.score
-    if (t.isBust) s.busts++
-    else {
+    // "Bust" bij totaalinvoer op een kleine rest betekent bij jou: alles gemist. Dat telt als
+    // drie pijlen mis (op de dubbel als je op een dubbel stond), niet als echte bust.
+    const missBust = isMissBust(t)
+    if (missBust) s.missBusts++
+    else if (t.isBust) s.busts++
+    if (!t.isBust) {
       for (const b of SCORE_BANDS) if (t.score >= b) s.bands[b]++
       if (t.score >= 60) s.scores60Plus++
       if (t.score >= 80) s.scores80Plus++
@@ -61,6 +69,12 @@ export function computePlayerStats(turns) {
     }
     // Totaalinvoer: aantal darts op de dubbel is gevraagd (of stond vast). Raak = uitgegooid.
     // Welke dubbel: zoals gekozen bij de invoer, anders die waar de beurt op begon.
+    if (missBust && isOnDouble(t.remainingBefore) && !(t.dartsAtDouble > 0)) {
+      const k = String(t.doubleTarget ?? doubleTarget(t.remainingBefore))
+      s.doublesAttempted += 3
+      s.doubles[k] ??= { attempted: 0, hit: 0 }
+      s.doubles[k].attempted += 3
+    }
     if (t.mode !== 'darts' && t.dartsAtDouble > 0) {
       s.doublesAttempted += t.dartsAtDouble
       if (t.isCheckout) s.doublesHit++

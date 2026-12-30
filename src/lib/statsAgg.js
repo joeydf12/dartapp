@@ -5,7 +5,7 @@
 // Twee soorten uitgooi-percentage (zoals de grote dart-apps):
 //  • dubbel-% per dart: geraakte dubbels / darts gegooid terwijl je op een dubbel stond
 //  • uitgooi-% per kans: uitgegooide beurten / beurten die begonnen op een uitgooibare rest
-import { computePlayerStats, SCORE_BANDS } from './darts/stats.js'
+import { computePlayerStats, SCORE_BANDS, isMissBust } from './darts/stats.js'
 import { canCheckout, isOnDouble } from './darts/rules.js'
 import { knownDarts, confirmedDarts, scoringBreakdown } from './estimate.js'
 import { CRICKET_NUMBERS } from './games/cricket.js'
@@ -321,7 +321,7 @@ function x01Stats(games, mine) {
   })
 
   return {
-    stats: s, bust: s.busts, bustPct: pct(s.busts, s.turns), ppd: s.darts ? s.points / s.darts : null,
+    stats: s, bust: s.busts, missBust: s.missBusts, bustPct: pct(s.busts, s.turns), ppd: s.darts ? s.points / s.darts : null,
     top25: ranked.slice(0, 25), bottom25: ranked.slice(-25).reverse(),
     extra: { byDarts, dartsPerCheckout: outs.length ? doubleDarts / outs.length : null, after9: mean(after9), after9n: after9.length, visit, perStart },
     checkout: { doubleDarts, doubleHits, dartPct: pct(doubleHits, doubleDarts), chances: chances.length, turnPct: pct(s.checkouts, chances.length), byRange, top: topCheckouts },
@@ -635,7 +635,7 @@ export function x01Insights(games, turns, x) {
   const goodLeave = setups.filter(t => isOnDouble(t.remainingAfter)).length
   // Busts per rest
   const bustRest = {}
-  for (const t of mine.filter(t => t.isBust && t.remainingBefore != null)) bustRest[t.remainingBefore] = (bustRest[t.remainingBefore] || 0) + 1
+  for (const t of mine.filter(t => t.isBust && !isMissBust(t) && t.remainingBefore != null)) bustRest[t.remainingBefore] = (bustRest[t.remainingBefore] || 0) + 1
   // Opwarmen: eerste spel van de dag tegenover de spellen daarna.
   const byDay = new Map()
   for (const p of x.perGame) { const d = new Date(p.at).toDateString(); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(p) }

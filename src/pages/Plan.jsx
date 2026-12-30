@@ -10,6 +10,7 @@ import { buildPlan, planProgress, challengeGame, logGame, challengeTrend, defaul
 import { Screen, Card, go } from '../components/ui.jsx'
 import { LineChart } from '../components/charts.jsx'
 import { DayReport, WeekReport, NoteBox, SetupCompare, TourneyCard, RoutineCard } from './PlanExtras.jsx'
+import { CoachCard } from '../components/CoachCard.jsx'
 
 const DOW = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za']
 const dayLabel = k => { const [y, m, d] = k.split('-').map(Number); const x = new Date(y, m - 1, d); return { dow: DOW[x.getDay()], d, m } }
@@ -206,6 +207,7 @@ export default function Plan() {
 
       <Levels rows={rows} focus={focus} />
       <WeekReport data={full} />
+      <CoachCard data={full} />
       <SetupCompare data={full} />
       <RoutineCard />
 
